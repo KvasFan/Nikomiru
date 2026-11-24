@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+
+- The Android and Windows programs no longer carry the build machine's paths, which named the maintainer's home folder: OpenSSL, built into the Android app, kept its build folders and its compiler's command line, and the Windows program kept symbols named after its build folder. OpenSSL now gets its default folders (`/usr/local`) and the compilers by name; the Windows program is built without its symbol table (14 MB smaller). `cargo xtask linux`, `windows` and `android` now refuse a program that holds the repository's or the home folder's path, in any form.
+
 ## [2.182.0] - 2026-11-23
 
 The look of Fushi 3 (D-86).

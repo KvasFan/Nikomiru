@@ -133,8 +133,12 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let ffmpeg = unpack(&ffmpeg, &work.join("ffmpeg"))?;
     let import = find(&libmpv.dir, "libmpv.dll.a")?;
     let link_dir = import.parent().context("libmpv.dll.a has no folder")?;
+    // Without its symbol table: rustc names the import libraries it makes for
+    // `raw-dylib` after their build folder, so the symbols carry the builder's
+    // home path. Panics are logged with their message and place, not a
+    // backtrace, so the symbols were of no use.
     let rustflags = format!(
-        "{} -L native={}",
+        "{} -C strip=symbols -L native={}",
         util::release_rustflags(root),
         link_dir.display()
     );
@@ -149,6 +153,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         "--target-dir",
         "target/win",
     ]))?;
+    util::no_build_paths(
+        &root
+            .join("target/win")
+            .join(TARGET)
+            .join("release/nikomiru.exe"),
+        root,
+    )?;
     let licenses = crate::licenses::about(root)?;
     let version = version(root)?;
     let folder = format!("Nikomiru-{version}");
