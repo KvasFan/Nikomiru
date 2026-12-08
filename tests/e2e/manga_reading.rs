@@ -19,6 +19,51 @@ fn page_png(width: u32, height: u32) -> Vec<u8> {
     page
 }
 
+// T-MNG-001, T-BOK-004, T-BOK-005: a directory of scans is retained in
+// the library, including a dotted name and the last page after a restart.
+#[test]
+#[ignore = "L6: needs kwin_wayland and dbus-daemon"]
+fn a_scan_folder_stays_in_the_library_after_restarting() {
+    let mut desk = Desktop::start();
+    let folder = desk.path("Volume.01");
+    std::fs::create_dir_all(folder.join("chapter2")).unwrap();
+    for name in ["p2.png", "p10.png", "chapter2/p1.png"] {
+        std::fs::write(folder.join(name), page_png(100, 160)).unwrap();
+    }
+    let (mut app, mut h) = desk.launch();
+    h.cmd(json!({"cmd":"books", "action":"open"}));
+    h.cmd(json!({"cmd":"books", "action":"add", "path":folder}));
+    let s = h.state_until("the scan folder is saved", |s| {
+        s["books"]["open"] == "Volume.01"
+            && s["books"]["list"].as_array().is_some_and(|l| l.len() == 1)
+    });
+    let uid = s["books"]["uid"].as_str().unwrap().to_string();
+    assert_eq!(s["books"]["list"][0]["chars"], 3);
+    assert!(s["books"]["path"].as_str().unwrap().ends_with('/'));
+    h.cmd(json!({"cmd":"books", "action":"next"}));
+    h.state_until("the second page", |s| s["books"]["chapter"] == 1);
+    h.cmd(json!({"cmd":"books", "action":"close"}));
+    h.state_until("the reading place is saved", |s| {
+        s["books"]["list"][0]["chapter"] == 1
+    });
+    h.quit();
+    assert!(exit_status(&mut app, Duration::from_secs(15)).success());
+
+    let (mut app, mut h) = desk.launch();
+    h.cmd(json!({"cmd":"books", "action":"open"}));
+    h.state_until("the folder remains in the library", |s| {
+        s["books"]["list"].as_array().is_some_and(|l| l.len() == 1)
+            && s["books"]["list"][0]["uid"] == uid
+    });
+    h.cmd(json!({"cmd":"books", "action":"choose", "path":uid}));
+    let s = h.state_until("the folder reopens at its saved page", |s| {
+        s["books"]["open"] == "Volume.01" && s["books"]["chapter"] == 1
+    });
+    assert_eq!(s["books"]["list"].as_array().unwrap().len(), 1);
+    h.quit();
+    assert!(exit_status(&mut app, Duration::from_secs(15)).success());
+}
+
 // T-MNG-003, T-MNG-005: drag, read, and the dictionary at once
 #[test]
 #[ignore = "L6: needs kwin_wayland and dbus-daemon"]

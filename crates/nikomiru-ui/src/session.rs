@@ -7245,7 +7245,8 @@ impl Session {
         let html = path
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())
-            .is_some_and(|e| matches!(e.as_str(), "html" | "htm" | "xhtml"));
+            .is_some_and(|e| matches!(e.as_str(), "html" | "htm" | "xhtml"))
+            && !path.is_dir();
         if html {
             self.online_jobs.push(crate::online::OnlineJob::Page(
                 crate::online::PageSource::File(path),
@@ -8334,6 +8335,12 @@ impl Session {
     /// configured one: the app does not write it yet.
     pub fn popup_resized(&mut self, width: f64, height: f64) {
         self.popups.set_size((width, height));
+    }
+
+    /// Restore the size chosen in Settings, after moving or resizing a popup.
+    pub fn popup_reset(&mut self) {
+        let popup = &self.services.config.popup;
+        self.popups.set_size((popup.max_width, popup.max_height));
     }
 
     /// A click inside popup `level`: the popups above it close.

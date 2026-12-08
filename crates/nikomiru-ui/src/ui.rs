@@ -652,6 +652,8 @@ pub(crate) enum Command {
         width: f64,
         height: f64,
     },
+    /// Restore the configured dictionary size and placement.
+    PopupReset,
     PopupReplay,
     PopupGoto,
     /// A web link in a popup (POP-011): opened by the system, never by egui.
@@ -2195,6 +2197,7 @@ impl Ui {
             Command::PopupFocus(level) => s.popup_focus(level),
             Command::PopupHover(inside) => s.popup_hover(inside),
             Command::PopupResized { width, height } => s.popup_resized(width, height),
+            Command::PopupReset => s.popup_reset(),
             Command::PopupReplay => s.popup_replay(),
             Command::PopupGoto => s.popup_goto(),
             Command::OpenExternal(url) => {

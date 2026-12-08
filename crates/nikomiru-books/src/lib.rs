@@ -55,12 +55,14 @@ pub fn read_with_support(
     cancel: &nikomiru_core::Cancel,
 ) -> Result<Book, BookError> {
     analysis::check_cancel(cancel)?;
-    if path.extension().is_some_and(|e| {
-        matches!(
-            e.to_string_lossy().to_ascii_lowercase().as_str(),
-            "htmlz" | "docx" | "rtf" | "pdf"
-        )
-    }) {
+    if !path.is_dir()
+        && path.extension().is_some_and(|e| {
+            matches!(
+                e.to_string_lossy().to_ascii_lowercase().as_str(),
+                "htmlz" | "docx" | "rtf" | "pdf"
+            )
+        })
+    {
         documents::read(path, support, cancel)
     } else {
         let book = read(path)?;
