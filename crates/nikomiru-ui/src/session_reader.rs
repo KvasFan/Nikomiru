@@ -449,12 +449,12 @@ impl Session {
         }
     }
 
-    /// The mode whose pages or sentences Page Up/Down turn: the open text
-    /// book's, when it is written horizontally and not scrolled.
+    /// The reader's keyboard navigation: right-to-left pages for manga and
+    /// vertical books, or horizontal pages and sentences.
     pub fn book_turning(&self) -> Option<&'static str> {
         let open = self.books_page.open.as_ref()?;
         if open.book.manga || self.book_vertical() {
-            return None;
+            return Some("rtl");
         }
         match self.book_mode() {
             "pages" => Some("pages"),

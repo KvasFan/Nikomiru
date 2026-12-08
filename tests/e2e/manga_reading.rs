@@ -40,8 +40,20 @@ fn a_scan_folder_stays_in_the_library_after_restarting() {
     let uid = s["books"]["uid"].as_str().unwrap().to_string();
     assert_eq!(s["books"]["list"][0]["chars"], 3);
     assert!(s["books"]["path"].as_str().unwrap().ends_with('/'));
-    h.cmd(json!({"cmd":"books", "action":"next"}));
+    // Through the window's native key dispatch, not just egui: seeking
+    // shortcuts used to consume these arrows before the manga saw them.
+    h.key("ArrowLeft");
     h.state_until("the second page", |s| s["books"]["chapter"] == 1);
+    h.key("ArrowRight");
+    h.state_until("the first page again", |s| s["books"]["chapter"] == 0);
+    h.key("PageDown");
+    h.state_until("the second page via Page Down", |s| {
+        s["books"]["chapter"] == 1
+    });
+    h.key("PageUp");
+    h.state_until("the first page via Page Up", |s| s["books"]["chapter"] == 0);
+    h.key("ArrowLeft");
+    h.state_until("the page to retain", |s| s["books"]["chapter"] == 1);
     h.cmd(json!({"cmd":"books", "action":"close"}));
     h.state_until("the reading place is saved", |s| {
         s["books"]["list"][0]["chapter"] == 1

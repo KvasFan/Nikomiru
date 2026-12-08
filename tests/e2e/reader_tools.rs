@@ -242,6 +242,14 @@ fn library_search_and_reading_modes_follow_the_original_text() {
     h.state_until("page turned by key", |s| {
         s["books"]["paragraph"].as_u64().is_some_and(|p| p > 0)
     });
+    h.key("ArrowLeft");
+    h.state_until("previous horizontal page by arrow", |s| {
+        s["books"]["paragraph"] == 0
+    });
+    h.key("ArrowRight");
+    h.state_until("next horizontal page by arrow", |s| {
+        s["books"]["paragraph"].as_u64().is_some_and(|p| p > 0)
+    });
     // sentence focus: next sentence crosses the paragraph, a click keeps offsets
     h.cmd(json!({"cmd":"books","action":"mode","path":"sentence"}));
     h.cmd(json!({"cmd":"books","action":"turn","paragraph":1}));

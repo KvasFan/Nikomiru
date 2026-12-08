@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Reader keyboard navigation now takes precedence over the player's seek shortcuts: Left/Right turn manga and vertical-book pages in reading order, and horizontal Pages/Sentence modes use Right/Left for next/previous. Page Up/Down work in each paged reader, and modified keys and dictionary popups retain their own controls.
 - A manga's dictionary, once moved, resizes from its visible borders instead of the original word. All four edges and corners remain usable, including after shrinking the app window. The ↺ button restores both the configured size and the position next to the word, even if the panel was only resized.
 - Folders of manga scans stay on the Manga shelf even when their names contain dots or resemble document filenames. Directory source paths retain their trailing separator when saved, without a database format change; the book worker reads their pages and subfolders, and reopening keeps the saved reading place.
 

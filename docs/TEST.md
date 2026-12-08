@@ -603,7 +603,7 @@ Format: **ID** · what is checked · data and expected result · level. Each sec
 |---|---|---|---|
 | T-ABK-005 | Its book | Lines found in order across paragraphs and chapters whatever their punctuation and spaces, a line not in the book, a short line found again later (L1); Read along only with something playing, Listen from here, stopping (L3); an audiobook and its EPUB: the lines found, the page following to the second chapter, Listen from here playing the first line again (L6) | L1/L3/L6 |
 | T-MNG-001 | Files | Pages in natural order, junk left out, what is not a CBZ, a page past the limit; a folder, with sub-folders and a link that loops; dotted/document-like folder names retain their directory source and stay on the Manga shelf; real-app add, close, restart and reopen retain the saved page | L1/L6 |
-| T-MNG-002 | Reading | Pages turn, the place is kept, the statistics count no characters; two pages from the right, a selection on the left one, the cover and a spread alone | L3/L6 |
+| T-MNG-002 | Reading | Pages turn, the place is kept, the statistics count no characters; two pages from the right, a selection on the left one, the cover and a spread alone; real native-key dispatch of Left/Right and Page Up/Down in the scan-folder reader, and Left/Right in horizontal Pages mode | L3/L6 |
 | T-MNG-003 | Reading the text | A drag becomes shares of the page, kept on it; the crop; grey, square, in range; tokens to text | L1/L3/L6 |
 | T-MNG-004 | The model | Offered, not fetched until asked; a file whole or not at all; the wrong file refused; not fetched twice | L1/L3 |
 | T-MNG-005 | The text | Clicked like a book's | L3/L6 |
