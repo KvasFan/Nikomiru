@@ -652,6 +652,8 @@ pub(crate) enum Command {
         width: f64,
         height: f64,
     },
+    /// Restore the configured dictionary size and placement.
+    PopupReset,
     PopupReplay,
     PopupGoto,
     /// A web link in a popup (POP-011): opened by the system, never by egui.
@@ -1629,30 +1631,33 @@ impl Ui {
     /// focused button with Space).
     pub fn key(&mut self, key: Key, text_focus: bool) -> bool {
         self.cover_popups();
-        // RDR-004: Page Up/Down turn pages or sentences of the book read
+        // Reader navigation precedes player shortcuts, which otherwise take
+        // the arrows for seeking before the page can see them.
         if key.pressed
             && !text_focus
+            && !key.mods.ctrl
+            && !key.mods.alt
+            && !key.mods.shift
             && self.view.books_page_open
             && !self.session.popups_covered
             && !self.session.popups.is_open()
+            && let Some(mode) = self.session.book_turning()
             && let Some(forward) = match key.evdev {
                 109 => Some(true),
                 104 => Some(false),
+                105 => Some(mode == "rtl"),
+                106 => Some(mode != "rtl"),
+                57 if mode == "rtl" => Some(true),
                 _ => None,
             }
         {
-            match self.session.book_turning() {
-                Some("pages") => {
-                    self.view.books.turn = Some(forward);
-                    return true;
-                }
-                Some(_) => {
-                    self.apply(Command::BookSentence(forward));
-                    self.pump();
-                    return true;
-                }
-                None => {}
+            if mode == "sentence" {
+                self.apply(Command::BookSentence(forward));
+                self.pump();
+            } else {
+                self.view.books.turn = Some(forward);
             }
+            return true;
         }
         let (effect, taken) =
             self.session
@@ -2195,6 +2200,7 @@ impl Ui {
             Command::PopupFocus(level) => s.popup_focus(level),
             Command::PopupHover(inside) => s.popup_hover(inside),
             Command::PopupResized { width, height } => s.popup_resized(width, height),
+            Command::PopupReset => s.popup_reset(),
             Command::PopupReplay => s.popup_replay(),
             Command::PopupGoto => s.popup_goto(),
             Command::OpenExternal(url) => {

@@ -83,7 +83,7 @@ pub type Read = Result<Book, String>;
 
 /// Reads `path` on a thread of its own; `done` gets the book, or why not.
 pub fn start_read(
-    path: PathBuf,
+    mut path: PathBuf,
     translator: Translator,
     support: std::sync::Arc<dyn nikomiru_books::documents::Support>,
     done: Box<dyn FnOnce(PathBuf, Read) + Send>,
@@ -91,6 +91,12 @@ pub fn start_read(
     let spawned = std::thread::Builder::new()
         .name("book".into())
         .spawn(move || {
+            // Retain a directory's trailing separator in the stored source
+            // path. Shelves can then recognise it without filesystem I/O,
+            // even when its name contains dots or looks like a book file.
+            if path.is_dir() {
+                path.push("");
+            }
             let read =
                 nikomiru_books::read_with_support(&path, &*support, &nikomiru_core::Cancel::new())
                     .map_err(|e| translator.error(&e));
@@ -145,6 +151,69 @@ pub fn percent(record: &BookRecord) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // T-MNG-001, T-BOK-004: dotted folder names still read as scans and
+    // retain their directory source when stored and reopened.
+    #[test]
+    fn scan_folders_keep_their_source_kind_and_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib_path = dir.path().join("library.redb");
+        for name in ["Volume.01", "Scans.pdf"] {
+            let folder = dir.path().join(name);
+            std::fs::create_dir_all(folder.join("chapter2")).unwrap();
+            for page in ["p10.png", "p2.png", "chapter2/p1.png"] {
+                std::fs::write(folder.join(page), b"scan").unwrap();
+            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            start_read(
+                folder.clone(),
+                Translator::new("en"),
+                std::sync::Arc::new(nikomiru_books::documents::Builtin),
+                Box::new(move |path, result| {
+                    tx.send((path, result)).unwrap();
+                }),
+            );
+            let (path, result) = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+            let book = result.unwrap();
+            assert!(book.manga);
+            assert_eq!(book.title, name);
+            assert_eq!(book.chars(), 3);
+            assert_eq!(
+                book.chapters[0].paragraphs[0].image.as_deref(),
+                Some("chapter2/p1.png")
+            );
+            assert_eq!(
+                book.chapters[1].paragraphs[0].image.as_deref(),
+                Some("p2.png")
+            );
+            assert!(path.to_string_lossy().ends_with(std::path::MAIN_SEPARATOR));
+            let uid = nikomiru_library::books::book_uid(&book.title, "", book.chars());
+            let lib = nikomiru_library::Library::open(&lib_path).unwrap();
+            lib.put_book(
+                &uid,
+                &BookRecord {
+                    path: path.to_string_lossy().into_owned(),
+                    title: book.title,
+                    chars: 3,
+                    chapter: 1,
+                    read_chars: 1,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            drop(lib);
+            let lib = nikomiru_library::Library::open(&lib_path).unwrap();
+            let saved = lib.book(&uid).unwrap().unwrap();
+            assert_eq!(saved.chapter, 1);
+            assert_eq!(saved.read_chars, 1);
+            assert!(saved.path.ends_with(std::path::MAIN_SEPARATOR));
+            assert!(
+                nikomiru_books::read(PathBuf::from(saved.path).as_path())
+                    .unwrap()
+                    .manga
+            );
+        }
+    }
 
     // T-BOK-005
     #[test]

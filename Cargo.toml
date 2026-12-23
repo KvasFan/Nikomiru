@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "2.182.0"
+version = "2.182.1"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-only"
@@ -64,8 +64,8 @@ wayland-protocols-plasma = { version = "0.3", features = ["client"] }
 # Logic
 tokio = "1.53"
 redb = "4.4"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 toml = "1.1"
 toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 postcard = { version = "1.1", default-features = false, features = ["use-std"] }

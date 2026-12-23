@@ -91,6 +91,7 @@ pub fn linux(root: &Path) -> Result<()> {
     if says.trim() != format!("nikomiru {version}") {
         bail!("the program says {:?}, not nikomiru {version}", says.trim());
     }
+    util::no_build_paths(&program, root)?;
     let glibc = glibc_of(&util::output(
         std::process::Command::new("objdump")
             .arg("-T")

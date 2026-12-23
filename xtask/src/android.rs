@@ -76,18 +76,33 @@ fn newest(dir: &Path) -> Result<PathBuf> {
         .with_context(|| format!("nothing in {}", dir.display()))
 }
 
+/// The header every C file built for Android includes first, so OpenSSL does
+/// not compile in the build machine's paths. Its folder goes in `CPATH` and
+/// the compilers are named without their folder (the NDK's is put first in
+/// `PATH`): OpenSSL also keeps its compiler's command line, which must not
+/// carry those paths either.
+const OPENSSL_DIRS: &str = "nikomiru-openssl-dirs.h";
+
 /// The NDK's compilers and archiver for `target`, set on `cmd` as cargo and
-/// the `cc` crate look for them (OpenSSL is built with them).
-pub fn toolchain(cmd: &mut std::process::Command, llvm: &Path, target: &str) {
+/// the `cc` crate look for them (OpenSSL is built with them), and the C
+/// flags. The release and the CI's check share `target/android`, so both
+/// must set the same flags, or each would build OpenSSL again.
+pub fn toolchain(cmd: &mut std::process::Command, root: &Path, llvm: &Path, target: &str) {
     let upper = target.to_uppercase().replace('-', "_");
     let under = target.replace('-', "_");
-    let clang = llvm.join(format!("{target}{MIN_SDK}-clang"));
-    cmd.env(format!("CARGO_TARGET_{upper}_LINKER"), &clang)
+    let clang = format!("{target}{MIN_SDK}-clang");
+    let mut path = vec![llvm.to_path_buf()];
+    path.extend(
+        std::env::var_os("PATH").map_or_else(Vec::new, |p| std::env::split_paths(&p).collect()),
+    );
+    if let Ok(path) = std::env::join_paths(path) {
+        cmd.env("PATH", path);
+    }
+    cmd.env(format!("CARGO_TARGET_{upper}_LINKER"), llvm.join(&clang))
         .env(format!("CC_{under}"), &clang)
-        .env(
-            format!("CXX_{under}"),
-            llvm.join(format!("{target}{MIN_SDK}-clang++")),
-        )
+        .env(format!("CXX_{under}"), format!("{clang}++"))
+        .env(format!("CFLAGS_{under}"), format!("-include{OPENSSL_DIRS}"))
+        .env("CPATH", root.join("packaging/android"))
         .env(format!("AR_{under}"), llvm.join("llvm-ar"));
 }
 
@@ -263,7 +278,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             mpv_dir.join(abi).display()
         );
         let mut cargo = util::cargo();
-        toolchain(&mut cargo, &sdk.llvm, target);
+        toolchain(&mut cargo, root, &sdk.llvm, target);
         util::run(
             cargo
                 .env(format!("CARGO_TARGET_{upper}_RUSTFLAGS"), rustflags.trim())
@@ -291,6 +306,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 .arg(&out)
                 .arg(&built),
         )?;
+        util::no_build_paths(&out, root)?;
     }
     // the resources and the manifest
     let version = version(root)?;

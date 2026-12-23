@@ -264,6 +264,8 @@ enum Command {
     Set(String, String),
     /// Runs a command.
     Run(&'static str, Vec<String>),
+    /// Removes the stop of [`PlayerHandle::stop_at`].
+    ClearEnd,
     /// Runs a command and sends its result back.
     Reply(
         &'static str,
@@ -272,6 +274,22 @@ enum Command {
     ),
     /// Ends the thread ([`Player::shutdown`]).
     Stop,
+}
+
+/// Removes the stop of `end`. Paused there, mpv 0.42 stays at the end of the
+/// file it believes reached, even once `end` is gone: a seek to where it
+/// stands lets play go on (cue replay, SUB-013).
+fn clear_end(mpv: &Mpv) {
+    let ended = mpv.get_property::<bool>("eof-reached").unwrap_or(false);
+    if let Err(e) = mpv.set_property("end", "none") {
+        tracing::warn!(target: "mpv", "setting end: {}", mpv_reason(&e));
+    }
+    if ended && let Ok(at) = mpv.get_property::<f64>("time-pos") {
+        let at = format!("{at:.6}");
+        if let Err(e) = mpv.command("seek", &[at.as_str(), "absolute+exact"]) {
+            tracing::warn!(target: "mpv", "seek: {}", mpv_reason(&e));
+        }
+    }
 }
 
 /// Shared between the handles and the events thread.
@@ -398,6 +416,9 @@ impl Player {
                 };
                 init.set_property(k, v)?;
             }
+            // the volume goes to 150 (PLY-010); mpv 0.42 refuses a volume
+            // over `volume-max`, 130 by default
+            init.set_property("volume-max", format!("{}", control::VOLUME_MAX).as_str())?;
             if output == VideoOutput::Null {
                 init.set_property("ao", "null")?;
             } else {
@@ -601,10 +622,10 @@ impl PlayerHandle {
     /// Stops playback at `seconds` (or no longer): mpv pauses on that frame,
     /// because `keep-open` turns the end into a pause (SUB-013, cue replay).
     pub fn stop_at(&self, seconds: Option<f64>) -> Result<(), PlayerError> {
-        self.set(
-            "end",
-            &seconds.map_or_else(|| "none".to_string(), |s| format!("{s:.3}")),
-        )
+        match seconds {
+            Some(s) => self.set("end", &format!("{s:.3}")),
+            None => self.send(Command::ClearEnd),
+        }
     }
 
     /// Lets mpv draw an embedded graphic subtitle track (PGS, VobSub, DVB), or
@@ -699,6 +720,7 @@ fn command_loop(shared: &Shared, queue: &mpsc::Receiver<Command>, sink: &Sink) {
                     tracing::warn!(target: "mpv", "{name}: {}", mpv_reason(&e));
                 }
             }
+            Command::ClearEnd => clear_end(mpv),
             Command::Reply(name, args, reply) => {
                 let args: Vec<&str> = args.iter().map(String::as_str).collect();
                 let _ = reply.send(mpv.command(name, &args).map_err(PlayerError::from));

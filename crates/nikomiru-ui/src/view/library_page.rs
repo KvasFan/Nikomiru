@@ -119,6 +119,11 @@ impl Shelf {
         if crate::ui::is_web_address(path) {
             return Shelf::Web;
         }
+        // The book worker retains the separator on directory sources;
+        // a folder such as "Volume.01" is still a manga, even offline.
+        if path.ends_with('/') || path.ends_with('\\') {
+            return Shelf::Manga;
+        }
         let extension = Path::new(path)
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase());
@@ -2363,6 +2368,8 @@ mod tests {
             book("/b/novel.epub", "Novel"),
             book("/b/volume.cbz", "Volume"),
             book("/b/pages", "Pages"),
+            book("/b/Volume.01/", "Scans"),
+            book("/b/Scans.pdf/", "Scan folder"),
             book("https://example.com/story", "Story"),
         ];
         h.state_mut().links = vec![nikomiru_core::config::SavedLink {
@@ -2419,12 +2426,16 @@ mod tests {
         assert!(matches!(&out[..], [Command::BooksOpen]), "{out:?}");
         assert!(h.query_all_by_label("Volume").next().is_some());
         assert!(h.query_all_by_label("Pages").next().is_some());
+        assert!(h.query_all_by_label("Scans").next().is_some());
+        assert!(h.query_all_by_label("Scan folder").next().is_some());
         assert!(h.query_all_by_label("Novel").next().is_none());
         h.get_by_label("manga-add").click();
         h.run();
         assert_eq!(h.state().state.books_action, Some(BooksAction::Add));
         h.state_mut().state.books_action = None;
         click(&mut h, "tab-books");
+        assert!(h.query_all_by_label("Scans").next().is_none());
+        assert!(h.query_all_by_label("Scan folder").next().is_none());
         assert!(
             h.query_all_by_label("Novel").next().is_some()
                 && h.query_all_by_label("Volume").next().is_none()

@@ -100,16 +100,18 @@ impl Selection {
     }
 }
 
-/// A grip of a panel's border (POP-006): the edge away from the word, the
-/// side edges and the corners between them. The edge next to the word has
-/// none: moving it would cover the word.
+/// A grip of a panel's border (POP-006). Attached panels leave the edge
+/// next to their word alone; floating panels expose every edge and corner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Grip {
     Far,
+    Near,
     Left,
     Right,
     FarLeft,
     FarRight,
+    NearLeft,
+    NearRight,
 }
 
 impl Grip {
@@ -121,12 +123,23 @@ impl Grip {
         Grip::FarRight,
     ];
 
+    const FLOATING: [Grip; 8] = [
+        Grip::Far,
+        Grip::Near,
+        Grip::Left,
+        Grip::Right,
+        Grip::FarLeft,
+        Grip::FarRight,
+        Grip::NearLeft,
+        Grip::NearRight,
+    ];
+
     /// The side edge it moves: the right one or the left one.
     fn side_edge(self) -> Option<bool> {
         match self {
-            Grip::Left | Grip::FarLeft => Some(false),
-            Grip::Right | Grip::FarRight => Some(true),
-            Grip::Far => None,
+            Grip::Left | Grip::FarLeft | Grip::NearLeft => Some(false),
+            Grip::Right | Grip::FarRight | Grip::NearRight => Some(true),
+            Grip::Far | Grip::Near => None,
         }
     }
 
@@ -135,11 +148,26 @@ impl Grip {
         matches!(self, Grip::Far | Grip::FarLeft | Grip::FarRight)
     }
 
+    /// The vertical edge being moved: bottom, or top.
+    fn vertical_edge(self, side: Side) -> Option<bool> {
+        if self.far() {
+            Some(side == Side::Below)
+        } else if matches!(self, Grip::Near | Grip::NearLeft | Grip::NearRight) {
+            Some(side == Side::Above)
+        } else {
+            None
+        }
+    }
+
     /// Where it is on a panel at `r`, on `side` of its word.
     fn rect(self, r: Rect, side: Side) -> Rect {
         let far = |depth: f32| match side {
             Side::Above => Rangef::new(r.top(), r.top() + depth),
             Side::Below => Rangef::new(r.bottom() - depth, r.bottom()),
+        };
+        let near = |depth: f32| match side {
+            Side::Above => Rangef::new(r.bottom() - depth, r.bottom()),
+            Side::Below => Rangef::new(r.top(), r.top() + depth),
         };
         let along = match side {
             Side::Above => Rangef::new(r.top() + CORNER, r.bottom()),
@@ -148,19 +176,26 @@ impl Grip {
         let x = Rangef::new;
         match self {
             Grip::Far => Rect::from_x_y_ranges(x(r.left() + CORNER, r.right() - CORNER), far(BAND)),
+            Grip::Near => {
+                Rect::from_x_y_ranges(x(r.left() + CORNER, r.right() - CORNER), near(BAND))
+            }
             Grip::Left => Rect::from_x_y_ranges(x(r.left(), r.left() + BAND), along),
             Grip::Right => Rect::from_x_y_ranges(x(r.right() - BAND, r.right()), along),
             Grip::FarLeft => Rect::from_x_y_ranges(x(r.left(), r.left() + CORNER), far(CORNER)),
             Grip::FarRight => Rect::from_x_y_ranges(x(r.right() - CORNER, r.right()), far(CORNER)),
+            Grip::NearLeft => Rect::from_x_y_ranges(x(r.left(), r.left() + CORNER), near(CORNER)),
+            Grip::NearRight => {
+                Rect::from_x_y_ranges(x(r.right() - CORNER, r.right()), near(CORNER))
+            }
         }
     }
 
     fn cursor(self, side: Side) -> CursorIcon {
-        match (self, side) {
-            (Grip::Far, _) => CursorIcon::ResizeVertical,
-            (Grip::Left | Grip::Right, _) => CursorIcon::ResizeHorizontal,
-            (Grip::FarLeft, Side::Above) | (Grip::FarRight, Side::Below) => CursorIcon::ResizeNwSe,
-            (Grip::FarLeft, Side::Below) | (Grip::FarRight, Side::Above) => CursorIcon::ResizeNeSw,
+        match (self.side_edge(), self.vertical_edge(side)) {
+            (None, _) => CursorIcon::ResizeVertical,
+            (_, None) => CursorIcon::ResizeHorizontal,
+            (Some(right), Some(bottom)) if right == bottom => CursorIcon::ResizeNwSe,
+            _ => CursorIcon::ResizeNeSw,
         }
     }
 }
@@ -173,7 +208,9 @@ struct Drag {
     side: Side,
     start: Rect,
     origin: Pos2,
-    size: (f64, f64),
+    rect: Rect,
+    /// A moved manga dictionary is independent of its original word.
+    floating: bool,
 }
 
 fn grip_id(layer: Id, grip: Grip) -> Id {
@@ -307,6 +344,57 @@ fn place(
     (rect, side)
 }
 
+/// A moved dictionary uses the whole window, independent of the word.
+fn place_floating(panel: &Panel, size: (f64, f64), at: Pos2, screen: Rect) -> Rect {
+    let bounds = screen.shrink(EDGE as f32);
+    let height = panel
+        .content_height
+        .map_or(size.1, |h| f64::from(h + 2.0 * PAD + 2.0));
+    let size = vec2(size.0 as f32, height.min(size.1) as f32).min(bounds.size().max(Vec2::ZERO));
+    let at = at.clamp(bounds.min, (bounds.max - size).max(bounds.min));
+    Rect::from_min_size(at, size)
+}
+
+/// Resize from the visible edge, keeping its opposite edge still.
+fn resize_floating(drag: &Drag, moved: Vec2, screen: Rect) -> Rect {
+    let bounds = screen.shrink(EDGE as f32);
+    let mut rect = drag.start;
+    let min = vec2(
+        *PopupConfig::WIDTHS.start() as f32,
+        *PopupConfig::HEIGHTS.start() as f32,
+    )
+    .min(bounds.size().max(Vec2::ZERO));
+    if let Some(right) = drag.grip.side_edge() {
+        let max_width = *PopupConfig::WIDTHS.end() as f32;
+        if right {
+            rect.max.x = (rect.right() + moved.x).clamp(
+                (rect.left() + min.x).min(bounds.right()),
+                bounds.right().min(rect.left() + max_width),
+            );
+        } else {
+            rect.min.x = (rect.left() + moved.x).clamp(
+                bounds.left().max(rect.right() - max_width),
+                (rect.right() - min.x).max(bounds.left()),
+            );
+        }
+    }
+    if let Some(bottom) = drag.grip.vertical_edge(drag.side) {
+        let max_height = *PopupConfig::HEIGHTS.end() as f32;
+        if bottom {
+            rect.max.y = (rect.bottom() + moved.y).clamp(
+                (rect.top() + min.y).min(bounds.bottom()),
+                bounds.bottom().min(rect.top() + max_height),
+            );
+        } else {
+            rect.min.y = (rect.top() + moved.y).clamp(
+                bounds.top().max(rect.bottom() - max_height),
+                (rect.bottom() - min.y).max(bounds.top()),
+            );
+        }
+    }
+    rect
+}
+
 /// Follows a drag of a panel's border: the size the pointer gives the panel
 /// now, on its side of the word and inside the window. When the button is
 /// let go, that size (in what the drag changed) is the size of the next
@@ -320,43 +408,68 @@ fn resize(
     screen: Rect,
     layer: Id,
     out: &mut Vec<Command>,
-) -> Option<(f64, f64)> {
+) -> Option<Rect> {
     let drag = panel.drag.as_mut()?;
     let window = (f64::from(screen.width()), f64::from(screen.height()));
     if let Some(pointer) = ctx.input(|i| i.pointer.interact_pos()) {
         let moved = pointer - drag.origin;
-        let start = drag.start.translate(-screen.min.to_vec2());
-        let width = match drag.grip.side_edge() {
-            Some(right) => {
-                let edge = if right { start.right() } else { start.left() };
-                let widths = (*PopupConfig::WIDTHS.start(), *PopupConfig::WIDTHS.end());
-                popup::width_for_edge(word, window, EDGE, right, f64::from(edge + moved.x), widths)
-            }
-            None => f64::from(start.width()),
-        };
-        let height = if drag.grip.far() {
-            let grown = match drag.side {
-                Side::Above => -moved.y,
-                Side::Below => moved.y,
-            };
-            let heights = &PopupConfig::HEIGHTS;
-            f64::from(start.height() + grown).clamp(*heights.start(), *heights.end())
+        if drag.floating {
+            drag.rect = resize_floating(drag, moved, screen);
         } else {
-            f64::from(start.height())
-        };
-        let r = popup::place_on(word, (width, height), window, EDGE, drag.side);
-        drag.size = (r.w, r.h);
+            let start = drag.start.translate(-screen.min.to_vec2());
+            let width = match drag.grip.side_edge() {
+                Some(right) => {
+                    let edge = if right { start.right() } else { start.left() };
+                    let widths = (*PopupConfig::WIDTHS.start(), *PopupConfig::WIDTHS.end());
+                    popup::width_for_edge(
+                        word,
+                        window,
+                        EDGE,
+                        right,
+                        f64::from(edge + moved.x),
+                        widths,
+                    )
+                }
+                None => f64::from(start.width()),
+            };
+            let height = if drag.grip.far() {
+                let grown = match drag.side {
+                    Side::Above => -moved.y,
+                    Side::Below => moved.y,
+                };
+                let heights = &PopupConfig::HEIGHTS;
+                f64::from(start.height() + grown).clamp(*heights.start(), *heights.end())
+            } else {
+                f64::from(start.height())
+            };
+            let r = popup::place_on(word, (width, height), window, EDGE, drag.side);
+            drag.rect = Rect::from_min_size(
+                screen.min + vec2(r.x as f32, r.y as f32),
+                vec2(r.w as f32, r.h as f32),
+            );
+        }
     }
-    let shown = drag.size;
+    let shown = drag.rect;
     if !ctx.is_being_dragged(grip_id(layer, drag.grip)) {
         out.push(Command::PopupResized {
             width: if drag.grip.side_edge().is_some() {
-                shown.0
+                f64::from(shown.width())
             } else {
                 size.0
             },
-            height: if drag.grip.far() { shown.1 } else { size.1 },
+            height: if drag.grip.vertical_edge(drag.side).is_some() {
+                f64::from(shown.height())
+            } else {
+                size.1
+            },
         });
+        if drag.floating {
+            let at = shown.min - screen.min;
+            out.push(Command::MangaPopupAt(Some([
+                at.x / screen.width().max(1.0),
+                at.y / screen.height().max(1.0),
+            ])));
+        }
         panel.drag = None;
     }
     Some(shown)
@@ -364,8 +477,21 @@ fn resize(
 
 /// The grips of a panel's border, over the padding around its content; a
 /// press on one starts a drag that [`resize`] follows (POP-006).
-fn grips(ui: &Ui, panel: &mut Panel, rect: Rect, side: Side, layer: Id, name: &str) {
-    for grip in Grip::ALL {
+fn grips(
+    ui: &Ui,
+    panel: &mut Panel,
+    rect: Rect,
+    side: Side,
+    layer: Id,
+    name: &str,
+    floating: bool,
+) {
+    let grips = if floating {
+        &Grip::FLOATING[..]
+    } else {
+        &Grip::ALL[..]
+    };
+    for &grip in grips {
         let response = ui
             .interact(grip.rect(rect, side), grip_id(layer, grip), Sense::DRAG)
             .on_hover_cursor(grip.cursor(side));
@@ -379,7 +505,8 @@ fn grips(ui: &Ui, panel: &mut Panel, rect: Rect, side: Side, layer: Id, name: &s
                 side,
                 start: rect,
                 origin,
-                size: (f64::from(rect.width()), f64::from(rect.height())),
+                rect,
+                floating,
             });
         }
     }
@@ -437,11 +564,18 @@ pub(crate) fn draw(
             panel.selection = None;
         }
         let word = word(p, window);
+        let movable = scene.movable && level == 0;
+        let floating = movable && (scene.pinned.is_some() || panel.moving.is_some());
         let dragged = resize(ctx, panel, word, scene.size, screen, layer.id, out);
-        let (mut rect, side) = place(word, panel, scene.size, dragged, screen);
+        let (mut rect, side) = place(
+            word,
+            panel,
+            scene.size,
+            dragged.map(|r| (f64::from(r.width()), f64::from(r.height()))),
+            screen,
+        );
         // in a manga, the first panel where it was moved to, or is being
         // moved, inside the window (MNG-014)
-        let movable = scene.movable && level == 0;
         if movable {
             let target = match (panel.moving, pointer) {
                 (Some((origin, start)), Some(now)) => Some(start + (now - origin)),
@@ -450,8 +584,7 @@ pub(crate) fn draw(
                     .map(|[x, y]| screen.min + vec2(x * screen.width(), y * screen.height())),
             };
             if let Some(target) = target {
-                let max = (screen.max - rect.size()).max(screen.min);
-                rect = Rect::from_min_size(target.clamp(screen.min, max), rect.size());
+                rect = dragged.unwrap_or_else(|| place_floating(panel, scene.size, target, screen));
             }
         }
         let mut measured = None;
@@ -501,7 +634,7 @@ pub(crate) fn draw(
                         });
                         measured = Some(scroll.content_size.y + handle);
                     });
-                grips(ui, panel, rect, side, layer.id, &resize_name);
+                grips(ui, panel, rect, side, layer.id, &resize_name, floating);
             });
         if let Some(height) = measured
             && panel
@@ -537,9 +670,9 @@ pub(crate) fn draw(
     drawn
 }
 
-/// The handle a manga's dictionary is moved by, and the button that puts it
-/// back next to its word (MNG-014). Let go, its place is kept as shares of
-/// the window, so it stays put when the window changes size.
+/// The handle a manga's dictionary is moved by, and the button that restores
+/// its configured size and position next to its word (MNG-014). Let go, its
+/// place is kept as shares of the window.
 fn move_handle(
     ui: &mut Ui,
     scene: &Scene<'_>,
@@ -572,13 +705,15 @@ fn move_handle(
             at.y / screen.height().max(1.0),
         ])));
     }
-    if scene.pinned.is_some() {
-        let reset = ui
-            .small_button((scene.tr)("popup-move-reset", &[]))
-            .on_hover_text((scene.tr)("popup-move-reset-hint", &[]));
-        if reset.clicked() {
-            out.push(Command::MangaPopupAt(None));
-        }
+    let reset = ui
+        .small_button((scene.tr)("popup-move-reset", &[]))
+        .on_hover_text((scene.tr)("popup-move-reset-hint", &[]));
+    if reset.clicked() {
+        panel.side = None;
+        panel.drag = None;
+        panel.moving = None;
+        out.push(Command::MangaPopupAt(None));
+        out.push(Command::PopupReset);
     }
 }
 
@@ -2181,6 +2316,13 @@ mod tests {
                     {
                         t.size = (width, height);
                     }
+                    for command in &t.out {
+                        match command {
+                            Command::MangaPopupAt(at) => t.pinned = *at,
+                            Command::PopupReset => t.size = crate::popup::Popups::default().size(),
+                            _ => {}
+                        }
+                    }
                     if t.nest {
                         for c in &t.out {
                             if let Command::PopupLookup {
@@ -3022,5 +3164,102 @@ mod tests {
             "{:?}",
             h.state().out
         );
+    }
+
+    // T-MNG-014, T-POP-006: a moved panel follows its own borders, even
+    // when the word is elsewhere. Minimum and maximum sizes are reversible.
+    #[test]
+    fn a_moved_dictionary_can_shrink_grow_and_reset() {
+        let mut p = popup(1, Some(vec![long("猫")]));
+        p.anchor.y = 300.0;
+        let mut h = harness(vec![p]);
+        h.state_mut().movable = true;
+        h.state_mut().pinned = Some([0.05, 0.1]);
+        h.run();
+        let original = panel(&h, 0);
+        assert_eq!(original.size(), vec2(560.0, 500.0));
+        let grip = pos2(original.right() - 2.0, original.center().y);
+        drag(&mut h, grip, grip + vec2(100.0, 0.0));
+        let wider = panel(&h, 0);
+        assert_eq!(wider.size(), vec2(660.0, 500.0));
+        assert_eq!(wider.min, original.min);
+        let grip = pos2(wider.right() - 2.0, wider.center().y);
+        drag(&mut h, grip, grip - vec2(2000.0, 0.0));
+        assert_eq!(panel(&h, 0).width(), 240.0);
+        let small = panel(&h, 0);
+        let grip = pos2(small.right() - 2.0, small.center().y);
+        drag(&mut h, grip, grip + vec2(320.0, 0.0));
+        assert_eq!(panel(&h, 0).size(), original.size());
+
+        // The near border is accessible too: this panel's top edge.
+        let grip = pos2(original.center().x, original.top() + 2.0);
+        drag(&mut h, grip, grip + vec2(0.0, 2000.0));
+        let short = panel(&h, 0);
+        assert!((short.height() - 120.0).abs() < 0.01, "{short:?}");
+        assert!(
+            (short.bottom() - original.bottom()).abs() < 0.01,
+            "{short:?}"
+        );
+        let grip = pos2(short.center().x, short.top() + 2.0);
+        drag(&mut h, grip, grip - vec2(0.0, 380.0));
+        assert!((panel(&h, 0).size() - original.size()).length() < 0.01);
+
+        let grip = pos2(original.right() - 2.0, original.center().y);
+        drag(&mut h, grip, pos2(5000.0, grip.y));
+        assert!((panel(&h, 0).right() - 1272.0).abs() < 0.5);
+        h.get_by_label("popup-move-reset").click();
+        h.run();
+        assert_eq!(h.state().size, (560.0, 500.0));
+        assert_eq!(h.state().pinned, None);
+        assert_eq!(h.state().state.panels[&1].side, None);
+        assert!(panel(&h, 0).width() == 560.0);
+    }
+
+    // T-MNG-014: both corners stay reachable after resizing the app window.
+    #[test]
+    fn a_moved_dictionary_fits_a_smaller_window_and_can_grow_again() {
+        let mut h = harness(vec![popup(1, Some(vec![long("猫")]))]);
+        h.state_mut().movable = true;
+        h.state_mut().pinned = Some([0.99, 0.99]);
+        h.state_mut().size = (2000.0, 2000.0);
+        h.run();
+        h.set_size(vec2(320.0, 240.0));
+        h.run();
+        let small = panel(&h, 0);
+        assert_eq!(
+            small,
+            Rect::from_min_max(pos2(8.0, 8.0), pos2(312.0, 232.0))
+        );
+        let grip = pos2(small.right() - 2.0, small.center().y);
+        drag(&mut h, grip, grip - vec2(50.0, 0.0));
+        assert_eq!(panel(&h, 0).width(), 254.0);
+        let short = panel(&h, 0);
+        let grip = pos2(short.right() - 2.0, short.center().y);
+        drag(&mut h, grip, grip + vec2(50.0, 0.0));
+        assert_eq!(panel(&h, 0).width(), 304.0);
+        h.set_size(vec2(1280.0, 720.0));
+        h.run();
+        h.get_by_label("popup-move-reset").click();
+        h.run();
+        assert_eq!(h.state().size, (560.0, 500.0));
+        assert_eq!(h.state().pinned, None);
+    }
+
+    // T-MNG-014: restore is available even before moving the dictionary.
+    #[test]
+    fn a_dictionary_only_resized_can_also_be_restored() {
+        let mut h = harness(vec![popup(1, Some(vec![long("猫")]))]);
+        h.state_mut().movable = true;
+        h.run();
+        let rect = panel(&h, 0);
+        let corner = rect.right_top() + vec2(-3.0, 3.0);
+        drag(&mut h, corner, corner + vec2(-1000.0, 1000.0));
+        assert_eq!(h.state().size, (240.0, 120.0));
+        assert_eq!(h.state().pinned, None);
+        h.get_by_label("popup-move-reset").click();
+        h.run();
+        assert_eq!(h.state().size, (560.0, 500.0));
+        assert_eq!(h.state().state.panels[&1].side, None);
+        assert_eq!(panel(&h, 0).size(), vec2(560.0, 500.0));
     }
 }

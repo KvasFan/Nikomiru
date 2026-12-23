@@ -82,6 +82,47 @@ pub fn release_rustflags(root: &Path) -> String {
     flags.trim().to_string()
 }
 
+/// The forms in which a build path can sit in a program: as written, as
+/// UTF-16 (Windows), and with every other character than a letter or a digit
+/// made `_` (symbol names made from a path). Paths too short to mean anything
+/// (`HOME=/`) are left out.
+fn path_forms(paths: &[String]) -> Vec<(String, Vec<u8>)> {
+    let mut forms = Vec::new();
+    for path in paths.iter().filter(|p| p.len() >= 4) {
+        let symbol: String = path
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let wide = path.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        forms.push((path.clone(), path.as_bytes().to_vec()));
+        forms.push((path.clone(), wide));
+        forms.push((path.clone(), symbol.into_bytes()));
+    }
+    forms
+}
+
+/// The first of `paths` found in `bytes`, in any of its forms.
+fn build_path_in<'a>(bytes: &[u8], forms: &'a [(String, Vec<u8>)]) -> Option<&'a str> {
+    forms
+        .iter()
+        .find(|(_, form)| bytes.windows(form.len()).any(|w| w == form.as_slice()))
+        .map(|(path, _)| path.as_str())
+}
+
+/// Fails if the program `file` carries a path of the build machine (the
+/// repository or the home folder): a published file must not show them.
+pub fn no_build_paths(file: &Path, root: &Path) -> Result<()> {
+    let bytes = std::fs::read(file).with_context(|| file.display().to_string())?;
+    let mut paths = vec![root.display().to_string()];
+    if let Some(home) = std::env::var_os("HOME") {
+        paths.push(Path::new(&home).display().to_string());
+    }
+    if let Some(path) = build_path_in(&bytes, &path_forms(&paths)) {
+        bail!("{} carries the build path {path}", file.display());
+    }
+    Ok(())
+}
+
 pub fn have_program(name: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
@@ -255,6 +296,24 @@ mod tests {
         let (code, comment) = split_comment("fn f<'a>(x: &'a str) {} // ok", &mut block);
         assert_eq!(code.trim(), "fn f<'a>(x: &'a str) {}");
         assert_eq!(comment, "// ok");
+    }
+
+    #[test]
+    fn build_paths_are_found_in_every_form() {
+        let forms = path_forms(&["/home/me".to_string(), "/".to_string()]);
+        let found = |bytes: &[u8]| build_path_in(bytes, &forms);
+        assert_eq!(
+            found(b"MODULESDIR: \"/home/me/target/lib\""),
+            Some("/home/me")
+        );
+        assert_eq!(found(b"__head__home_me_target_ntdll_dll"), Some("/home/me"));
+        let wide: Vec<u8> = "C:/home/me/x"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(found(&wide), Some("/home/me"));
+        // `/` is too short to look for; another user's home is not this one
+        assert_eq!(found(b"/usr/local/lib/ossl-modules /home/you"), None);
     }
 
     #[test]

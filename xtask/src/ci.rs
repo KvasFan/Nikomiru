@@ -195,7 +195,7 @@ fn android_check() -> Result<()> {
         return Ok(());
     };
     let mut cmd = cargo();
-    crate::android::toolchain(&mut cmd, &llvm, ANDROID);
+    crate::android::toolchain(&mut cmd, &util::root(), &llvm, ANDROID);
     util::run(cmd.args([
         "clippy",
         "-p",

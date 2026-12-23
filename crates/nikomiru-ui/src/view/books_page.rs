@@ -739,7 +739,8 @@ fn draw_readings(
 /// A key for the next page and one for the previous: the page turns to the
 /// left, as the book does. The wheel counts only over the page, not over a
 /// popup on it.
-fn turns(ui: &Ui, over_page: bool) -> (bool, bool) {
+fn turns(ui: &Ui, over_page: bool, turn: Option<bool>, rtl: bool) -> (bool, bool) {
+    let text_focus = ui.ctx().text_edit_focused();
     ui.input(|i| {
         // Ctrl and the wheel zoom instead (RDR-005)
         let wheel = i.events.iter().find_map(|e| match e {
@@ -749,12 +750,22 @@ fn turns(ui: &Ui, over_page: bool) -> (bool, bool) {
             _ => None,
         });
         let wheel = wheel.unwrap_or(0.0);
+        let keys = i.modifiers.is_none() && !text_focus;
+        let (next, previous) = if rtl {
+            (egui::Key::ArrowLeft, egui::Key::ArrowRight)
+        } else {
+            (egui::Key::ArrowRight, egui::Key::ArrowLeft)
+        };
         (
-            i.key_pressed(egui::Key::ArrowLeft)
-                || i.key_pressed(egui::Key::PageDown)
-                || i.key_pressed(egui::Key::Space)
+            (keys
+                && (i.key_pressed(next)
+                    || i.key_pressed(egui::Key::PageDown)
+                    || i.key_pressed(egui::Key::Space)))
+                || turn == Some(true)
                 || wheel < 0.0,
-            i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::PageUp) || wheel > 0.0,
+            (keys && (i.key_pressed(previous) || i.key_pressed(egui::Key::PageUp)))
+                || turn == Some(false)
+                || wheel > 0.0,
         )
     })
 }
@@ -1156,7 +1167,12 @@ fn manga_reader(
     }
     let step = pages.len();
     // enlarged, the wheel moves the page instead of turning it
-    let (mut forward, mut back) = turns(ui, response.hovered() && !zoomed.on);
+    let (mut forward, mut back) = turns(
+        ui,
+        response.hovered() && !zoomed.on,
+        state.turn.take(),
+        true,
+    );
     // PORT-003: right to left, a swipe to the right goes on
     match state.swipe.take() {
         Some(crate::gestures::Gesture::SwipeRight) => forward = true,
@@ -1403,7 +1419,7 @@ fn vertical_reader(
             });
         }
     }
-    let (mut forward, mut back) = turns(ui, response.hovered());
+    let (mut forward, mut back) = turns(ui, response.hovered(), state.turn.take(), true);
     // PORT-003: right to left, a swipe to the right goes on
     match state.swipe.take() {
         Some(crate::gestures::Gesture::SwipeRight) => forward = true,
@@ -1886,12 +1902,10 @@ fn paged_reader(
         place,
         can,
     );
-    // Page Up/Down, through the shortcut layer; a swipe (PORT-003)
-    match state.turn.take() {
-        Some(true) => forward |= can.1,
-        Some(false) => back |= can.0,
-        None => {}
-    }
+    // Native shortcuts, or egui input when a toolbar button has focus.
+    let (next, previous) = turns(ui, false, state.turn.take(), false);
+    forward |= next && can.1;
+    back |= previous && can.0;
     match state.swipe.take() {
         Some(crate::gestures::Gesture::SwipeLeft) => forward |= can.1,
         Some(crate::gestures::Gesture::SwipeRight) => back |= can.0,
@@ -1967,6 +1981,9 @@ fn sentence_reader(
         place,
         can,
     );
+    let (next, previous) = turns(ui, false, None, false);
+    forward |= next && can.1;
+    back |= previous && can.0;
     match state.swipe.take() {
         Some(crate::gestures::Gesture::SwipeLeft) => forward |= can.1,
         Some(crate::gestures::Gesture::SwipeRight) => back |= can.0,

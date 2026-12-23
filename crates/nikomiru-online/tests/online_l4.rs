@@ -122,6 +122,138 @@ fn jimaku_finds_ranks_and_downloads() {
     ));
 }
 
+/// Re:Zero as Jimaku has it: one entry a season, the AniList id the first
+/// season's, the third season numbered from the first.
+fn rezero(fake: &FakeOnline) {
+    let mut d = fake.data();
+    let name = "Re:Zero kara Hajimeru Isekai Seikatsu";
+    d.entries = vec![
+        (332, name.into(), true),
+        (3081, format!("{name} 2nd Season"), true),
+        (7615, format!("{name} 3rd Season"), true),
+        (11820, format!("{name} 4th Season"), true),
+        (3083, format!("{name} OVAs"), true),
+    ];
+    d.entry_anilist.insert(332, 21_355);
+    let files = |names: &[&str]| -> Vec<(String, Vec<u8>)> {
+        names
+            .iter()
+            .map(|n| ((*n).to_string(), n.as_bytes().to_vec()))
+            .collect()
+    };
+    d.files.insert(
+        332,
+        files(&["Re Zero - 01.srt", "Re Zero - 02.srt", "Re Zero - 03.srt"]),
+    );
+    d.files.insert(3081, files(&["Re_Zero.S02E01.ja[cc].srt"]));
+    d.files.insert(
+        7615,
+        files(&["Re Zero (2024) - 51.ass", "Re Zero (2024) - 52.ass"]),
+    );
+    d.files.insert(
+        11820,
+        files(&[
+            "Re_ゼロから始める異世界生活.S04E01.#67.WEBRip.Amazon.ja-jp[sdh].srt",
+            "Re_ゼロから始める異世界生活.S04E02.#68.WEBRip.Amazon.ja-jp[sdh].srt",
+            "Re_ゼロから始める異世界生活.S04E03.#69.WEBRip.Amazon.ja-jp[sdh].srt",
+        ]),
+    );
+    d.files.insert(3083, files(&["Re Zero OVA - 01.srt"]));
+}
+
+fn season_request(
+    title: &str,
+    season: u32,
+    episode: u32,
+    anilist_id: Option<u64>,
+) -> SearchRequest {
+    SearchRequest {
+        season: Some(season),
+        anilist_id,
+        ..request(title, Some(episode))
+    }
+}
+
+// T-MET-003c: a later season is its own entry on Jimaku, not the AniList
+// id's first season
+#[test]
+fn jimaku_finds_the_season_asked_for() {
+    let fake = FakeOnline::start().unwrap();
+    rezero(&fake);
+    let mut providers = vec![jimaku(&fake)];
+    // the library's video, `S04E02`, of a series identified as the first season
+    let r = season_request(
+        "Re - ZERO, Starting Life in Another World",
+        4,
+        2,
+        Some(21_355),
+    );
+    let found = search_all(&mut providers, &r);
+    assert!(found.failed.is_empty(), "{:?}", found.failed);
+    let names: Vec<&str> = found
+        .candidates
+        .iter()
+        .map(|c| c.file_name.as_str())
+        .collect();
+    assert!(names[0].contains("S04E02"), "{names:?}");
+    assert!(names.iter().all(|n| n.contains("S04E")), "{names:?}");
+    assert!(
+        found
+            .candidates
+            .iter()
+            .all(|c| c.source.ends_with("4th Season"))
+    );
+    let (chosen, file) = automatic(&mut providers, &r).unwrap().unwrap();
+    assert!(chosen.file_name.contains("S04E02"), "{chosen:?}");
+    assert_eq!(file.bytes, chosen.file_name.as_bytes());
+
+    // the third season, numbered 51… on Jimaku: S03E02 is its 52
+    fake.clear_requests();
+    let r = season_request("Re:Zero kara Hajimeru Isekai Seikatsu", 3, 2, None);
+    let found = search_all(&mut providers, &r);
+    let first = &found.candidates[0];
+    assert_eq!(
+        (first.file_name.as_str(), first.episode),
+        ("Re Zero (2024) - 52.ass", Some(2))
+    );
+    assert!(
+        found
+            .candidates
+            .iter()
+            .all(|c| c.source.ends_with("3rd Season"))
+    );
+
+    // the first season: the AniList id's entry, asked once
+    fake.clear_requests();
+    let r = season_request("Re:Zero kara Hajimeru Isekai Seikatsu", 1, 3, Some(21_355));
+    let found = search_all(&mut providers, &r);
+    assert_eq!(found.candidates[0].file_name, "Re Zero - 03.srt");
+    assert!(
+        found
+            .candidates
+            .iter()
+            .all(|c| c.source.ends_with("Seikatsu"))
+    );
+    let searches = fake
+        .requests()
+        .iter()
+        .filter(|q| q.target.contains("entries/search"))
+        .count();
+    assert_eq!(searches, 1);
+
+    // a title Jimaku does not find with its punctuation is asked again without
+    fake.clear_requests();
+    let r = season_request("Re - ZERO, Starting Life", 4, 1, None);
+    search_all(&mut providers, &r);
+    assert!(
+        fake.requests()
+            .iter()
+            .any(|q| q.target.contains("query=Re+ZERO+Starting+Life")),
+        "{:?}",
+        fake.requests()
+    );
+}
+
 // T-SET-007: the proxy of the settings carries the requests
 #[test]
 fn the_proxy_of_the_settings_is_used() {
