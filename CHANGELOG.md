@@ -4,17 +4,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [2.182.1] - 2026-12-08
+## [2.182.1] - 2026-12-23
 
 ### Fixed
 
+- Online subtitles find the season of the episode: Re:Zero `S04E01` got the first season's episode 1. Jimaku keeps each season as an entry of its own, and a series identified on AniList is its first season: when that entry is not the season asked for, Jimaku is searched by the entry's name and by the title, and the entry of the season (`2nd Season`, `Season 2`, `第2期`, `II`) is taken; files of other seasons are left out. A title Jimaku does not find with its punctuation (`Re - ZERO, Starting Life in Another World`) is searched again without it, and a later season numbered from the first (51, 52…) is matched to its own episodes (1, 2…) (MET-003).
 - Reader keyboard navigation now takes precedence over the player's seek shortcuts: Left/Right turn manga and vertical-book pages in reading order, and horizontal Pages/Sentence modes use Right/Left for next/previous. Page Up/Down work in each paged reader, and modified keys and dictionary popups retain their own controls.
 - A manga's dictionary, once moved, resizes from its visible borders instead of the original word. All four edges and corners remain usable, including after shrinking the app window. The ↺ button restores both the configured size and the position next to the word, even if the panel was only resized.
 - Folders of manga scans stay on the Manga shelf even when their names contain dots or resemble document filenames. Directory source paths retain their trailing separator when saved, without a database format change; the book worker reads their pages and subfolders, and reopening keeps the saved reading place.
 
 ### Security
 
-- Update `serde_json` to 1.0.157 for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659; replace the withdrawn `pin-project-lite` 0.2.17 with 0.2.19. These existing dependency findings blocked the release checks.
+- Update `serde_json` to 1.0.157 for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659; replace the withdrawn `pin-project-lite` 0.2.17 with 0.2.19. `serde` 1.0.229, withdrawn from crates.io, is replaced with 1.0.230. These existing dependency findings blocked the release checks.
 - The Android and Windows programs no longer carry the build machine's paths, which named the maintainer's home folder: OpenSSL, built into the Android app, kept its build folders and its compiler's command line, and the Windows program kept symbols named after its build folder. OpenSSL now gets its default folders (`/usr/local`) and the compilers by name; the Windows program is built without its symbol table (14 MB smaller). `cargo xtask linux`, `windows` and `android` now refuse a program that holds the repository's or the home folder's path, in any form.
 
 ## [2.182.0] - 2026-11-23

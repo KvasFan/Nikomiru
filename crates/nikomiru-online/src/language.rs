@@ -93,6 +93,16 @@ pub fn extension(file_name: &str) -> Option<String> {
 /// The episode a subtitle file name states: the extension and a language
 /// suffix removed, then the file-name parser of MET-010.
 pub fn subtitle_episode(file_name: &str) -> Option<u32> {
+    parse_name(subtitle_stem(file_name)).episode
+}
+
+/// The season a subtitle file name states (`S04E01`, `2nd Season - 01`).
+pub fn subtitle_season(file_name: &str) -> Option<u32> {
+    parse_name(subtitle_stem(file_name)).season
+}
+
+/// A subtitle file name without its extension and its language suffix.
+fn subtitle_stem(file_name: &str) -> &str {
     let mut stem = file_name;
     if let Some((s, ext)) = stem.rsplit_once('.')
         && SUBTITLE_EXTENSIONS.contains(&ext.to_lowercase().as_str())
@@ -104,7 +114,7 @@ pub fn subtitle_episode(file_name: &str) -> Option<u32> {
     {
         stem = s;
     }
-    parse_name(stem).episode
+    stem
 }
 
 #[cfg(test)]
@@ -130,6 +140,15 @@ mod tests {
         assert_eq!(subtitle_episode("Show - 12.ja.srt"), Some(12));
         assert_eq!(subtitle_episode("[Group] Show - 03 [1080p].ass"), Some(3));
         assert_eq!(subtitle_episode("Show S01E07.srt"), Some(7));
+        assert_eq!(subtitle_season("Show S01E07.srt"), Some(1));
+        assert_eq!(subtitle_season("Show - 07.ja.srt"), None);
+        // Jimaku's names for Re:Zero season 4: the season's own episode
+        let rezero =
+            "Re_ゼロから始める異世界生活.S04E01.#67.君を連れ出す理由.WEBRip.Amazon.ja-jp[sdh].srt";
+        assert_eq!(
+            (subtitle_season(rezero), subtitle_episode(rezero)),
+            (Some(4), Some(1))
+        );
         assert_eq!(subtitle_episode("Show.zip"), None);
         // SUB-006 reads the video's name too, and names unlike it
         assert_eq!(subtitle_episode("[Group] Show - 02 [1080p].mkv"), Some(2));
