@@ -219,8 +219,9 @@ impl Library {
         Ok(out)
     }
 
-    /// "Continue watching" (LIB-005): the videos started and not finished,
-    /// the last played first, at most `limit`.
+    /// "Continue watching" (LIB-005): the episodes of the imported folders
+    /// opened most recently, the last first, at most `limit`, watched before
+    /// or not. The videos opened on their own are in [`Self::history`].
     pub fn continue_watching(
         &self,
         limit: usize,
@@ -230,11 +231,10 @@ impl Library {
             .videos()?
             .into_iter()
             .filter(|(_, v)| {
-                Watched::of(v) == Watched::Started
-                    && v.last_played_at.is_some()
+                v.last_played_at.is_some()
                     && !v.removed
                     && v.series
-                        .is_none_or(|id| series.get(&id).is_none_or(|s| !s.deleted))
+                        .is_some_and(|id| series.get(&id).is_none_or(|s| !s.deleted))
             })
             .collect();
         out.sort_by_key(|(_, v)| std::cmp::Reverse(v.last_played_at));
@@ -447,17 +447,24 @@ mod tests {
         );
         lib.save_position(&eps[0].0, 1_000, None, 10).unwrap();
         lib.save_position(&eps[1].0, 2_000, None, 20).unwrap();
-        // finished: not to continue
         lib.save_position(&eps[2].0, 95_000, Some(100_000), 30)
             .unwrap();
-        let next: Vec<String> = lib
-            .continue_watching(10)
-            .unwrap()
-            .into_iter()
-            .map(|(u, _)| u)
-            .collect();
-        assert_eq!(next, ["video/Alpha - 02", "video/Alpha - 01"]);
-        assert_eq!(lib.continue_watching(1).unwrap().len(), 1);
+        let next = |limit| -> Vec<String> {
+            lib.continue_watching(limit)
+                .unwrap()
+                .into_iter()
+                .map(|(u, _)| u)
+                .collect()
+        };
+        // the last opened first, also one watched to its end
+        assert_eq!(
+            next(10),
+            ["video/Alpha - 03", "video/Alpha - 02", "video/Alpha - 01"]
+        );
+        // a video opened on its own takes no place from the episodes
+        lib.put_video("web/a", &VideoRecord::default()).unwrap();
+        lib.save_position("web/a", 1_000, None, 40).unwrap();
+        assert_eq!(next(1), ["video/Alpha - 03"]);
         let s = lib
             .series_list()
             .unwrap()
@@ -468,6 +475,19 @@ mod tests {
             (s.episodes, s.watched, s.started, s.last_played_at),
             (3, 1, 2, Some(30))
         );
+        // an episode watched before and opened again comes first
+        lib.save_position(&eps[0].0, 95_000, Some(100_000), 50)
+            .unwrap();
+        lib.save_position(&eps[1].0, 3_000, None, 60).unwrap();
+        lib.save_position(&eps[0].0, 2_000, Some(100_000), 70)
+            .unwrap();
+        assert_eq!(
+            next(10),
+            ["video/Alpha - 01", "video/Alpha - 02", "video/Alpha - 03"]
+        );
+        // taken out of its series: not here either
+        lib.remove_video(&eps[0].0).unwrap();
+        assert_eq!(next(1), ["video/Alpha - 02"]);
     }
 
     // T-LIB-014

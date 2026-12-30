@@ -17,7 +17,7 @@ use nikomiru_library::{FolderRecord, Grouping, VideoRecord};
 /// What the home page shows (LIB-005).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Home {
-    /// "Continue watching": the last played first.
+    /// "Continue watching": the episodes opened last, the latest first.
     pub continue_watching: Vec<(String, VideoRecord)>,
     /// The series, by name.
     pub series: Vec<SeriesSummary>,

@@ -977,6 +977,12 @@ fn screenshots_of_the_interface() {
     desk.capture(&dir.join("subtitles-move.png"));
     h.key("Escape");
     h.state_until("moved", |s| s["moving_subtitles"] == false);
+    // an episode of the imported folder is to continue (LIB-005)
+    let episode = root.join("Frieren/Season 1/Frieren - 02.mkv");
+    h.cmd(serde_json::json!({ "cmd": "library", "action": "play", "path": episode }));
+    h.wait("file-loaded");
+    h.wait("first-frame");
+    std::thread::sleep(Duration::from_millis(1_500));
     h.cmd(serde_json::json!({ "cmd": "library", "action": "open" }));
     h.state_until("continue watching", |s| {
         s["library_page"]["continue"]

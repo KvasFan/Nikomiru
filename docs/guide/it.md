@@ -132,7 +132,7 @@ La pagina principale ha una fila di schede:
 Il menu **Strumenti** contiene il Texthooker, il quaderno delle frasi, la cronologia e i file dei ripassi, i podcast, le annotazioni, la ricerca nei libri e l'elenco di tutti i libri.
 
 - **Aggiungi cartella…** importa le tue serie. Gli episodi vengono raggruppati per nome (stagioni, numeri di episodio), oppure per cartella.
-- **Continua a guardare** mostra quello che hai iniziato.
+- **Continua a guardare** mostra gli ultimi episodi che hai aperto, dal più recente.
 - Alla fine di un episodio, il successivo parte dopo un conto alla rovescia di 5 secondi.
 - Una serie ricorda il sottotitolo, il ritardo e la lingua dell'audio.
 - Con i colori delle parole attivi, ogni episodio mostra `80% · 25%`: occorrenze di parole note e righe senza parole nuove. Contano anche i sottotitoli di testo incorporati nei video locali, con la stessa traccia salvata e priorità di lingua della riproduzione. `…` indica il conteggio; sottotitoli a immagini, video remoti e sottotitoli disattivati non hanno punteggio. Riapri la serie per aggiornare le sorgenti dei sottotitoli modificate.

@@ -23,6 +23,7 @@ Android as the desktop (D-87, PORT-006).
 
 ### Fixed
 
+- "Continue watching" shows the episodes opened last, the latest first (D-88). An episode watched once and opened again never appeared, and videos opened on their own could take the places of episodes.
 - Android: Back did nothing. It now closes one thing at a time, and leaves the app from its first page.
 - Android: ✕, ▾, ↻ and other symbols showed as empty boxes.
 - Android: dictionary popups covered the word looked up, by the height of the status bar.

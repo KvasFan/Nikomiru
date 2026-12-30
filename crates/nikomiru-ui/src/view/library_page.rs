@@ -1574,16 +1574,10 @@ fn home(ui: &mut Ui, s: &Scene<'_>, state: &mut State, out: &mut Vec<Command>) {
     if let Some(steps) = s.first_steps {
         first_steps(ui, s, steps, state, out);
     }
-    // the collection's own: a video opened on its own is on the Video shelf
-    let continuing: Vec<(String, VideoRecord)> = home
-        .continue_watching
-        .iter()
-        .filter(|(_, v)| v.series.is_some())
-        .cloned()
-        .collect();
+    let continuing = &home.continue_watching;
     if !continuing.is_empty() {
         section(ui, &tr(s, "library-continue"));
-        rows(ui, HERO, &continuing, |ui, (uid, v)| {
+        rows(ui, HERO, continuing, |ui, (uid, v)| {
             let series = v.series.and_then(|id| home.series_title(id));
             let title = home
                 .server_titles
@@ -1594,7 +1588,11 @@ fn home(ui: &mut Ui, s: &Scene<'_>, state: &mut State, out: &mut Vec<Command>) {
             let left = v
                 .duration_ms
                 .map(|d| d.saturating_sub(v.last_position_ms) as i64);
-            let left = left.map(|left| (s.tr)("library-left", &[("time", clock(left))]));
+            let left = if nikomiru_library::policy::at_end(v) {
+                Some(tr(s, "videos-watched"))
+            } else {
+                left.map(|left| (s.tr)("library-left", &[("time", clock(left))]))
+            };
             let detail = [Some(episode_label(v)), left]
                 .into_iter()
                 .flatten()
