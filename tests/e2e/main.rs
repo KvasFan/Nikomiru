@@ -2645,7 +2645,10 @@ fn the_settings_apply_without_a_restart() {
         "tab": "general",
         "save": "[general]\ntheme = \"light\"\nui_language = \"it\"\nui_scale = 150\n",
     }));
-    let s = h.state_until("the new look", |s| s["look"]["zoom"] == 1.5);
+    // the look changes at once, the status comes once the file is written
+    let s = h.state_until("the new look", |s| {
+        s["look"]["zoom"] == 1.5 && !s["settings_status"].is_null()
+    });
     assert_eq!(s["look"]["dark"], false, "{s}");
     assert_eq!(s["look"]["language"], "it", "{s}");
     assert_eq!(s["settings_status"]["ok"], true, "{s}");
