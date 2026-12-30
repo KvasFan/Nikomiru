@@ -16,11 +16,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/KvasFan/Nikomiru/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/KvasFan/Nikomiru?style=flat-square&label=latest%20release&color=6aa0ff"></a>
+  <a href="https://github.com/KvasFan/Nikomiru/releases/latest"><img alt="Release date" src="https://img.shields.io/github/release-date/KvasFan/Nikomiru?style=flat-square&label=released&color=1e2a44"></a>
+  <a href="https://github.com/KvasFan/Nikomiru/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/KvasFan/Nikomiru/total?style=flat-square&label=downloads&color=1e2a44"></a>
   <img alt="Written in Rust" src="https://img.shields.io/badge/written%20in-Rust-1e2a44?style=flat-square&logo=rust">
   <img alt="Runs on Linux (Wayland · X11)" src="https://img.shields.io/badge/runs%20on-Linux%20(Wayland%20%C2%B7%20X11)-1e2a44?style=flat-square&logo=linux&logoColor=white">
   <img alt="Previews for Windows and Android" src="https://img.shields.io/badge/preview-Windows%20%C2%B7%20Android-1e2a44?style=flat-square">
   <img alt="License GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-1e2a44?style=flat-square">
-  <img alt="Status 1.0" src="https://img.shields.io/badge/status-1.0-6aa0ff?style=flat-square">
 </p>
 
 <p align="center">
@@ -70,7 +72,7 @@
 
 ## What works today
 
-The latest release is [2.183.0](https://github.com/KvasFan/Nikomiru/releases/tag/v2.183.0), with packages for Linux x86_64 (a Flatpak, a `.deb` for Debian and Ubuntu, an Arch package, native archives); an app for Macs with Apple silicon (a preview; its file will be added to the release once GitHub has a Mac to build it on); an MSI installer and a portable ZIP for Windows x86_64 (a preview, checked under Wine); and an APK for Android 9 and later (a preview, checked on an emulator: the library, its own file chooser, videos with clickable and embedded subtitles, cards into AnkiDroid with their audio and picture, keys in the Android Keystore and a player bar made for an upright phone). 2.183.0 brings the Android version up to the desktop's, makes Nikomiru the default player on request and shows the episodes opened last in "Continue watching". 2.182.1 fixes the online subtitles of later seasons (Re:Zero season 4 got season 1's), resizing and restoring a moved dictionary, saving folders of manga scans, and turning reader pages with the arrow keys. 2.182.0 gives the interface the look of Fushi 3's Material 3 Expressive: surfaces tinted by the accent, pill-shaped controls, a navigation rail with icons in the library and in the settings, and larger cards for what is being watched. Manga pages are read ahead and their text written over the balloons at the original's size, every column read on its own and clickable like a subtitle; the layout is checked page by page on four volumes of Kaiji and Nana. Since 2.170.0: episodes marked watched by hand, the last Anki card undone, subtitle lines edited by hand, automatic backups, an encrypted sync, Audiobookshelf and Kavita servers. Before that came a main page in tabs (collection, videos with a history and saved links, books, manga, websites), subtitles generated from the speech with whisper.cpp, and line tools to translate (DeepL), explain (Claude), shadow and read text from the picture. The status of each area follows the [ROADMAP](docs/ROADMAP.md).
+[![Latest release](https://img.shields.io/github/v/release/KvasFan/Nikomiru?style=flat-square&label=latest%20release&color=6aa0ff)](https://github.com/KvasFan/Nikomiru/releases/latest) The [latest release](https://github.com/KvasFan/Nikomiru/releases/latest) lists what is new and has packages for Linux x86_64 (a Flatpak, a `.deb` for Debian and Ubuntu, an Arch package, native archives); an app for Macs with Apple silicon (a preview; its file will be added to the release once GitHub has a Mac to build it on); an MSI installer and a portable ZIP for Windows x86_64 (a preview, checked under Wine); and an APK for Android 9 and later (a preview, checked on an emulator: the library, its own file chooser, videos with clickable and embedded subtitles, cards into AnkiDroid with their audio and picture, keys in the Android Keystore and a player bar made for an upright phone). The interface follows Fushi 3's Material 3 Expressive: surfaces tinted by the accent, pill-shaped controls, a navigation rail with icons in the library and in the settings. Manga pages are read ahead and their text written over the balloons at the original's size, every column read on its own and clickable like a subtitle; the layout is checked page by page on four volumes of Kaiji and Nana. Episodes can be marked watched by hand, the last Anki card undone and subtitle lines edited; backups are automatic, the sync can be encrypted, and Audiobookshelf and Kavita servers are supported. The main page is in tabs (collection, videos with a history and saved links, books, manga, websites), subtitles are generated from the speech with whisper.cpp, and line tools translate (DeepL), explain (Claude), shadow and read text from the picture. What changed in each version is in the [CHANGELOG](CHANGELOG.md); the status of each area follows the [ROADMAP](docs/ROADMAP.md).
 
 Books also read local HTMLZ, RTF, DOCX and text-layer PDF files in Books (M110). PDF needs installed Poppler `pdftotext`; Setup can explicitly reuse it or offer a supported Linux system-package installation. See the [document guide](docs/guide/en.md#additional-local-documents-m110-development) for supported structures and limits.
 
@@ -173,7 +175,9 @@ The screenshots on this page come from the GUI harness: `NIKOMIRU_SCREENSHOTS=<f
 
 ## Downloads
 
-Every [release](https://github.com/KvasFan/Nikomiru/releases/latest) has these files:
+[![Latest release](https://img.shields.io/github/v/release/KvasFan/Nikomiru?style=flat-square&label=latest%20release&color=6aa0ff)](https://github.com/KvasFan/Nikomiru/releases/latest)
+
+The [latest release](https://github.com/KvasFan/Nikomiru/releases/latest) has these files, where `<version>` is the number above:
 
 | System | File | Status |
 |---|---|---|
