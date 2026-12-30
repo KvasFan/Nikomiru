@@ -81,6 +81,30 @@ openssl = { workspace = true, features = ["vendored"] }
 jni.workspace = true
 libc.workspace = true
 
+# macOS (PORT-007): OpenGL through CGL
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+  "std",
+  "block2",
+  "NSApplication",
+  "NSOpenPanel",
+  "NSPanel",
+  "NSResponder",
+  "NSSavePanel",
+  "NSWindow",
+] }
+objc2-foundation = { workspace = true, features = [
+  "std",
+  "NSArray",
+  "NSObject",
+  "NSString",
+  "NSURL",
+] }
+block2.workspace = true
+security-framework.workspace = true
+libc.workspace = true
+
 # Windows (spike S6): OpenGL through WGL
 [target.'cfg(windows)'.dependencies]
 glutin = { workspace = true, features = ["wgl"] }

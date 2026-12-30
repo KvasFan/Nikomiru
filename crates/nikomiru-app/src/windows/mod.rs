@@ -240,6 +240,114 @@ pub fn follow_theme(on_change: impl Fn(bool) + Send + 'static) {
     }
 }
 
+/// Writes the text `value` under `key` and `name` for this user (an empty `name`
+/// is the key's own value), making the key if needed.
+fn set_text(key: &str, name: &str, value: &str) -> Result<(), String> {
+    use windows_sys::Win32::System::Registry::{
+        HKEY, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW,
+        RegSetValueExW,
+    };
+    let path = wide(key);
+    let mut handle: HKEY = std::ptr::null_mut();
+    // SAFETY: the path is NUL-terminated; no class, security or disposition;
+    // on success `handle` is ours and closed below.
+    let status = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            path.as_ptr(),
+            0,
+            std::ptr::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE,
+            std::ptr::null(),
+            &mut handle,
+            std::ptr::null_mut(),
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return Err(format!("{key}: Windows error {status}"));
+    }
+    let name = wide(name);
+    let data = wide(value);
+    // SAFETY: the name and the data are NUL-terminated and live through the
+    // call; the size is the data's in bytes, its NUL included.
+    let status = unsafe {
+        RegSetValueExW(
+            handle,
+            name.as_ptr(),
+            0,
+            REG_SZ,
+            data.as_ptr().cast(),
+            (data.len() * 2) as u32,
+        )
+    };
+    // SAFETY: `handle` was opened above and is closed once.
+    unsafe { RegCloseKey(handle) };
+    if status != ERROR_SUCCESS {
+        return Err(format!("{key}: Windows error {status}"));
+    }
+    Ok(())
+}
+
+/// Registers the program `exe` for this user as a player of `extensions`
+/// (APP-004), so that Windows offers it among the default apps.
+pub fn register_player(exe: &std::path::Path, extensions: &[&str]) -> Result<(), String> {
+    let exe = exe.display();
+    let class = r"Software\Classes\Nikomiru.Video";
+    let app = r"Software\Nikomiru\Capabilities";
+    set_text(class, "", "Nikomiru")?;
+    set_text(
+        &format!(r"{class}\DefaultIcon"),
+        "",
+        &format!("\"{exe}\",0"),
+    )?;
+    set_text(
+        &format!(r"{class}\shell\open\command"),
+        "",
+        &format!("\"{exe}\" \"%1\""),
+    )?;
+    set_text(app, "ApplicationName", "Nikomiru")?;
+    set_text(
+        app,
+        "ApplicationDescription",
+        "Video player for language learning",
+    )?;
+    for extension in extensions {
+        set_text(
+            &format!(r"{app}\FileAssociations"),
+            &format!(".{extension}"),
+            "Nikomiru.Video",
+        )?;
+    }
+    set_text(r"Software\RegisteredApplications", "Nikomiru", app)
+}
+
+/// Opens the page of the system's settings where the user chooses the
+/// default apps, on Nikomiru's own (APP-004).
+pub fn open_default_apps() -> Result<(), String> {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let verb = wide("open");
+    let page = wide("ms-settings:defaultapps?registeredAppUser=Nikomiru");
+    // SAFETY: the strings are NUL-terminated and live through the call; no
+    // window, parameters or folder.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            page.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // values up to 32 are errors
+    if result as usize <= 32 {
+        return Err(format!("ShellExecute: error {}", result as usize));
+    }
+    Ok(())
+}
+
 /// Drag and drop: winit reports dropped files on Windows itself
 /// (`WindowEvent::DroppedFile`).
 pub mod dnd {

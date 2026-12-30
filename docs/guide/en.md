@@ -16,6 +16,14 @@ cd nikomiru/packaging/aur
 makepkg -si
 ```
 
+### Debian and Ubuntu
+
+For Debian 13, Ubuntu 24.04 and later: download `nikomiru_<version>-1_amd64.deb` from the [releases](https://github.com/KvasFan/Nikomiru/releases/latest), then `sudo apt install ./nikomiru_<version>-1_amd64.deb`.
+
+### macOS (preview)
+
+For Macs with Apple silicon and macOS 15 or later: open `nikomiru-<version>-macos-arm64.dmg` and drag Nikomiru onto Applications. The app is not signed with an Apple certificate, so macOS refuses it the first time: open System Settings → Privacy & Security and click **Open Anyway**. Command works as Ctrl in the shortcuts.
+
 ### Flatpak
 
 A bundle built with `cargo xtask flatpak` installs with `flatpak install --user nikomiru.flatpak`; on Flathub later. The Flatpak brings its own libmpv and uses the FFmpeg of the freedesktop runtime.
@@ -132,7 +140,9 @@ The main page has a row of tabs:
 The **Tools** menu holds the Texthooker, the phrase notebook, the recall history and files, podcasts, annotations, the search through your books and the list of every book.
 
 - **Add folder…** imports your series. Episodes are grouped by their names (seasons, episode numbers), or by folder.
-- **Continue watching** shows what you started.
+- **Default player**: Settings → General → **Make Nikomiru the default player** opens your videos in Nikomiru from the file manager. Windows and Flatpak ask you to choose it in the system settings, and Android at the next video you open.
+- **Open a video file…** on the Collection or Videos tab opens one episode without importing its folder.
+- **Continue watching** shows the episodes you opened last, the latest first.
 - When an episode ends, the next one starts after a 5-second countdown.
 - A series remembers its subtitle, offset and audio language.
 - With word colours on, each episode shows `80% · 25%`: known word tokens and subtitle lines without a new word. Local embedded text subtitles count too, using the same saved track and language priorities as playback. `…` means counting; graphic subtitles, remote videos and subtitles turned off have no score. Reopen the series to refresh changed subtitle sources.

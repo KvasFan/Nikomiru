@@ -1561,6 +1561,7 @@ Priority is a proposed order: **P1** extends subtitles/study first, **P2** broad
 | M131 | P1 / L | **Android: AnkiDroid, FFmpeg, keyring, a phone layout; manga reading.** Cards into AnkiDroid through its content provider, FFmpeg's programs built for Android, the keyring on the Android Keystore, a narrow bar and narrow settings; a balloon's unsure lines set right by the balloon read whole. | D-85, ANK-055, PLY-024 | done in development (emulator only) |
 | M132 | P1 / M | **The look of Fushi 3.** Material 3 Expressive after Fushi 3.3.0: tinted surfaces, pill-shaped controls, a tonal "chosen", a light primary action in the dark theme; the library's navigation rail (compact and expanded), larger cards and a card of what is being watched; the settings' tabs with icons; icons drawn in code. | D-86, SET-010 | done (checked by eye on the screenshots in both themes) |
 | M133 | P1 / L | **Android as the desktop.** yt-dlp, whisper.cpp and pdftotext in the APK; the on-screen keyboard, clipboard, microphone, Back, "Open with" and "Share"; every page checked on phones, folding phones, tablets and landscape screens |
+| M134 | P1 / L | **Packages for every system.** A `.deb`, an Arch package and the macOS app beside the Flatpak, the archives, Windows and Android; the default player button; one video opened from the Collection tab; "Continue watching" by the last opening | D-88, D-89, APP-004, PORT-007 | done (macOS on a runner only) |
 | M126 | P3 / L | **Live device linking.** Host on the local network, QR pairing, phone browser remote with lookups and mining on the host, then hand-off and streaming. | D-76, [ADR 0011](adr/0011-device-linking.md) | proposed, waiting for the maintainer |
 
 Suggested sequence: **M102–M109 first**, retaining the maintainer's subtitle/study priority, then M110–M117 for reading, media and platform delivery, followed by M118–M119 for customization and updates. Dependency readiness can adjust the order. M111's full-library index and M106's sentence index should share source identity/invalidation. Any new persisted data needs migration, backup and WebDAV decisions before its milestone starts. The original M1/M3/M8 and real-collection/manual exit checks remain open alongside this work.
@@ -1879,3 +1880,16 @@ Asked by the maintainer on 2026-12-29 (D-87): every feature of the Linux version
 4. The symbols of Android's own symbol font.
 
 **Exit criteria**: T-PORT-009; the full regression green. The checks on a real phone stay open (`docs/qa/ports.md`).
+
+## M134 — Packages for every system
+
+**Requirements**: APP-004, PORT-007.
+
+Asked by the maintainer on 2026-12-30 (D-88, D-89).
+
+1. "Continue watching" follows the last opening, whether the episode was watched before or not.
+2. The Collection tab opens a single video; Settings → General makes Nikomiru the default player.
+3. The macOS layers and `packaging/macos`; the one GitHub workflow, `macos.yml`, started by hand.
+4. `packaging/debian/build.sh`, and the Arch package built from the `PKGBUILD`.
+
+**Exit criteria**: T-APP-004, T-PORT-010; the packages install and report their version on Debian 13, Ubuntu 24.04 and Arch; the full regression green. A check on a real Mac stays open (`docs/qa/ports.md`).

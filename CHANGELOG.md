@@ -4,10 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-Android as the desktop (D-87, PORT-006).
+## [2.183.0] - 2026-12-30
+
+Android as the desktop (D-87, PORT-006), a macOS app and packages for Debian and Arch (D-89).
 
 ### Added
 
+- macOS: `Nikomiru.app` for Apple silicon, macOS 15 and later, with libmpv and FFmpeg inside (PORT-007). A preview: built and started on a GitHub runner, not yet tried by hand on a Mac.
+- A `.deb` for Debian 13, Ubuntu 24.04 and later, and a built package for Arch Linux.
+- Settings → General → **Make Nikomiru the default player**, on every system (APP-004).
+- **Open a video file…** on the Collection tab too, for one episode without its folder.
 - Android: web videos (yt-dlp), subtitles from speech (whisper.cpp) and PDF books (`pdftotext`) work: the programs come in the APK, with nothing to install. Shadowing records with the phone's microphone, once Android's permission is given.
 - Android: the on-screen keyboard writes into every field, Japanese composition included, and the page stays above it; Paste, Copy, Cut and Select all are over the keyboard. The clipboard goes both ways, and the texthooker can read it.
 - Android: "Open with" and "Share" from other apps take videos, books, comics, PDFs, subtitles, web addresses and the links of cards.
@@ -17,12 +23,14 @@ Android as the desktop (D-87, PORT-006).
 
 ### Changed
 
+- The setup assistant installs yt-dlp 2026.12.12, which the APK also carries.
 - Narrow windows: the reader's tools are in one "⋯" menu, a dictionary's buttons go under its name, and the setup assistant, the lists of books and the texthooker no longer run past the edge. The navigation rail shows every shelf in a low window.
 - The player's bar turns narrow as soon as its buttons do not fit, instead of at a fixed width: on a phone on its side the time ran under the volume.
 - Android: subtitles keep a readable size on an upright phone.
 
 ### Fixed
 
+- "Continue watching" shows the episodes opened last, the latest first (D-88). An episode watched once and opened again never appeared, and videos opened on their own could take the places of episodes.
 - Android: Back did nothing. It now closes one thing at a time, and leaves the app from its first page.
 - Android: ✕, ▾, ↻ and other symbols showed as empty boxes.
 - Android: dictionary popups covered the word looked up, by the height of the status bar.

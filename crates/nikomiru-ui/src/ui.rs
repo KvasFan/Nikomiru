@@ -19,8 +19,24 @@ use crate::shortcuts::{Action, Modifiers};
 use crate::subtitles::{Loaded, Source};
 use crate::view::{Dialog, FileDialog, View};
 
+/// What came of asking to be the default video player (APP-004).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefaultPlayer {
+    /// Nikomiru is the default player.
+    Done,
+    /// The system's settings are open: the user chooses there (Windows).
+    ChooseInSettings,
+    /// The user must choose in the desktop's settings (Flatpak).
+    ByHand,
+    /// The user chooses at the next video opened from another app (Android).
+    AtNextVideo,
+}
+
 /// Work done on another thread, for the UI thread.
 pub enum Inbound {
+    /// Nikomiru asked to be the default video player (APP-004): done, or
+    /// what is left to do, or why not.
+    DefaultPlayer(Result<DefaultPlayer, String>),
     /// Exact owned primary contexts prepared for an explicit batch selection.
     BatchContexts(Result<nikomiru_library::sentences::Batch, String>),
     /// Complete read-only effective text previews.
@@ -412,6 +428,7 @@ impl std::fmt::Debug for Inbound {
             Inbound::Annotations(_) => "Annotations",
             Inbound::Podcasts(_) => "Podcasts",
             Inbound::ShaderPack(_) => "ShaderPack",
+            Inbound::DefaultPlayer(_) => "DefaultPlayer",
             Inbound::UpdateChecked(_) => "UpdateChecked",
             Inbound::SpeechProgress(_) => "SpeechProgress",
             Inbound::SpeechDone(_) => "SpeechDone",
@@ -669,6 +686,8 @@ pub(crate) enum Command {
     PopupGoto,
     /// A web link in a popup (POP-011): opened by the system, never by egui.
     OpenExternal(String),
+    /// Make Nikomiru the default video player (APP-004).
+    DefaultPlayer,
     DictOpen,
     DictConfirm(bool),
     DictCancel,
@@ -1082,6 +1101,8 @@ pub struct Ui {
     quit: bool,
     /// Web links to open, taken by the app.
     external: Vec<String>,
+    /// The user asked for the default player, taken by the app.
+    default_player: bool,
     /// Points of an Alt+swipe not yet turned into an entry step.
     swipe: f32,
     /// Input for egui from the test harness, as the window would give it.
@@ -1130,6 +1151,7 @@ impl Ui {
             injected: Vec::new(),
             chooser: None,
             external: Vec::new(),
+            default_player: false,
             swipe: 0.0,
         };
         #[cfg(feature = "test-harness")]
@@ -1554,6 +1576,10 @@ impl Ui {
                 self.session.update_installed(result);
                 true
             }
+            Inbound::DefaultPlayer(result) => {
+                self.session.default_player_done(result);
+                true
+            }
             Inbound::ShaderPack(result) => {
                 self.session.shader_pack_done(result);
                 true
@@ -1728,6 +1754,12 @@ impl Ui {
     #[cfg(feature = "test-harness")]
     pub(crate) fn inject(&mut self, event: egui::Event) {
         self.injected.push(event);
+    }
+
+    /// Whether the user asked to make Nikomiru the default video player since
+    /// the last call (APP-004): the app does it.
+    pub fn take_default_player(&mut self) -> bool {
+        std::mem::take(&mut self.default_player)
     }
 
     /// The web links the user clicked since the last call: the app opens them
@@ -2342,6 +2374,7 @@ impl Ui {
                     self.external.push(url);
                 }
             }
+            Command::DefaultPlayer => self.default_player = true,
             Command::DictOpen => s.dict_refresh(),
             Command::DictConfirm(update) => s.dict_confirm(update),
             Command::DictCancel => s.dict_cancel(),

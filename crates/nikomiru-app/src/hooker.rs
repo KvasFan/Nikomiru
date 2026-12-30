@@ -49,6 +49,9 @@ fn clipboard_reader() -> Option<impl Fn() -> Option<String>> {
 #[cfg(not(target_os = "android"))]
 /// The program that reads the clipboard here, and its arguments (HOK-003).
 fn clipboard_program() -> Option<(&'static str, &'static [&'static str])> {
+    if cfg!(target_os = "macos") {
+        return Some(("/usr/bin/pbpaste", &[]));
+    }
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
     let (program, args): (&str, &[&str]) = if wayland {
         ("wl-paste", &["--no-newline", "--type", "text"])

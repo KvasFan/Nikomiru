@@ -16,6 +16,14 @@ cd nikomiru/packaging/aur
 makepkg -si
 ```
 
+### Debian e Ubuntu
+
+Per Debian 13, Ubuntu 24.04 e successive: scarica `nikomiru_<versione>-1_amd64.deb` dalle [release](https://github.com/KvasFan/Nikomiru/releases/latest), poi `sudo apt install ./nikomiru_<versione>-1_amd64.deb`.
+
+### macOS (anteprima)
+
+Per i Mac con Apple silicon e macOS 15 o successivo: apri `nikomiru-<versione>-macos-arm64.dmg` e trascina Nikomiru su Applicazioni. L'app non è firmata con un certificato Apple, quindi la prima volta macOS la rifiuta: apri Impostazioni di Sistema → Privacy e sicurezza e fai clic su **Apri comunque**. Nelle scorciatoie Comando vale come Ctrl.
+
 ### Flatpak
 
 Un bundle creato con `cargo xtask flatpak` si installa con `flatpak install --user nikomiru.flatpak`; più avanti su Flathub. Il Flatpak porta la sua libmpv e usa l'FFmpeg del runtime freedesktop.
@@ -132,7 +140,9 @@ La pagina principale ha una fila di schede:
 Il menu **Strumenti** contiene il Texthooker, il quaderno delle frasi, la cronologia e i file dei ripassi, i podcast, le annotazioni, la ricerca nei libri e l'elenco di tutti i libri.
 
 - **Aggiungi cartella…** importa le tue serie. Gli episodi vengono raggruppati per nome (stagioni, numeri di episodio), oppure per cartella.
-- **Continua a guardare** mostra quello che hai iniziato.
+- **Lettore predefinito**: Impostazioni → Generale → **Rendi Nikomiru il lettore predefinito** apre in Nikomiru i video dal gestore dei file. Windows e Flatpak ti chiedono di sceglierlo nelle impostazioni del sistema, Android al prossimo video che apri.
+- **Apri un file video…** nella scheda Collezione o Video apre un solo episodio senza importarne la cartella.
+- **Continua a guardare** mostra gli ultimi episodi che hai aperto, dal più recente.
 - Alla fine di un episodio, il successivo parte dopo un conto alla rovescia di 5 secondi.
 - Una serie ricorda il sottotitolo, il ritardo e la lingua dell'audio.
 - Con i colori delle parole attivi, ogni episodio mostra `80% · 25%`: occorrenze di parole note e righe senza parole nuove. Contano anche i sottotitoli di testo incorporati nei video locali, con la stessa traccia salvata e priorità di lingua della riproduzione. `…` indica il conteggio; sottotitoli a immagini, video remoti e sottotitoli disattivati non hanno punteggio. Riapri la serie per aggiornare le sorgenti dei sottotitoli modificate.

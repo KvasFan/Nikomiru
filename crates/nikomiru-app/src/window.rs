@@ -118,6 +118,27 @@ fn display_and_window(
     Ok((display, config, window))
 }
 
+/// The same on macOS (PORT-007): CGL, whose contexts are OpenGL 4.1 core.
+#[cfg(target_os = "macos")]
+fn display_and_window(
+    event_loop: &ActiveEventLoop,
+    attributes: WindowAttributes,
+    _token: Option<String>,
+) -> Result<(glutin::display::Display, glutin::config::Config, Window), String> {
+    let raw_display = event_loop
+        .display_handle()
+        .map_err(|e| format!("display handle: {e}"))?
+        .as_raw();
+    // SAFETY: the handle is the event loop's display, which outlives this window
+    // and its context.
+    let display = unsafe { glutin::display::Display::new(raw_display, DisplayApiPreference::Cgl) }
+        .map_err(|e| format!("OpenGL display: {e}"))?;
+    let config = config_of(&display, None)?;
+    let window = glutin_winit::finalize_window(event_loop, attributes, &config)
+        .map_err(|e| format!("window: {e}"))?;
+    Ok((display, config, window))
+}
+
 /// The same on Android (D-16): EGL only, GLES.
 #[cfg(target_os = "android")]
 fn display_and_window(
@@ -188,6 +209,8 @@ impl GlWindow {
             glutin::display::Display::Wgl(_) => "WGL",
             #[cfg(target_os = "android")]
             glutin::display::Display::Egl(_) => "EGL",
+            #[cfg(target_os = "macos")]
+            glutin::display::Display::Cgl(_) => "CGL",
         };
         tracing::info!("OpenGL through {api}");
         let raw_window = window

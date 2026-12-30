@@ -14,4 +14,4 @@ StartupWMClass=nikomiru
 SingleMainWindow=true
 Categories=AudioVideo;Video;Player;
 Keywords=anime;Japanese;subtitles;dictionary;Anki;Yomitan;
-MimeType=x-scheme-handler/nikomiru;video/mp4;video/x-matroska;video/x-msvideo;video/quicktime;video/webm;video/x-m4v;video/mp2t;video/x-flv;video/x-ms-wmv;video/mpeg;video/ogg;
+MimeType=x-scheme-handler/nikomiru;video/mp4;video/x-matroska;video/matroska;video/x-msvideo;video/vnd.avi;video/quicktime;video/webm;video/x-m4v;video/mp2t;video/x-flv;video/x-ms-wmv;video/mpeg;video/ogg;

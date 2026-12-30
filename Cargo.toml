@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "2.182.1"
+version = "2.183.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-only"
@@ -80,6 +80,13 @@ reqwest = { version = "0.13", default-features = false, features = ["blocking", 
 openssl = "0.10"
 # Android (D-16): links and settings opened through Java (MIT OR Apache-2.0; already in the graph through android-activity)
 jni = "0.22"
+# macOS (PORT-007): AppKit and the keychain, in the graph through winit,
+# egui and native-tls
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false }
+objc2-foundation = { version = "0.3", default-features = false }
+block2 = "0.6"
+security-framework = "3.7"
 icu_normalizer = "2.3"
 unicode-segmentation = "1.13"
 thiserror = "2.0"

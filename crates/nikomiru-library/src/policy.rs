@@ -38,13 +38,16 @@ pub fn start_ms(v: &VideoRecord, opening: Opening) -> u64 {
     }
 }
 
+/// `v` was left at its end: its saved position is at 90% or more.
+pub fn at_end(v: &VideoRecord) -> bool {
+    v.duration_ms
+        .is_some_and(|d| d > 0 && v.last_position_ms * 100 >= d * WATCHED_PERCENT)
+}
+
 /// Marks `v` watched the first time its position reaches 90% of its
 /// duration (LIB-008); never again after.
 pub fn mark_watched(v: &mut VideoRecord, at_ms: i64) {
-    if v.completed_at.is_none()
-        && let Some(d) = v.duration_ms.filter(|d| *d > 0)
-        && v.last_position_ms * 100 >= d * WATCHED_PERCENT
-    {
+    if v.completed_at.is_none() && at_end(v) {
         v.completed_at = Some(at_ms);
     }
 }

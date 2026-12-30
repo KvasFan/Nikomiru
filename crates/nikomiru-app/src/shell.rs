@@ -20,7 +20,7 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::ModifiersState;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 use winit::platform::scancode::PhysicalKeyExtScancode;
 use winit::window::WindowId;
 
@@ -86,14 +86,15 @@ struct Open {
 }
 
 /// The evdev code of a key (KEY-001 binds keys by it).
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 fn evdev_code(key: &winit::keyboard::PhysicalKey) -> Option<u32> {
     key.to_scancode()
 }
 
-/// The same on Android (D-16), where winit gives no scancode: the keys of a
-/// keyboard, a remote and the back button (as Escape).
-#[cfg(target_os = "android")]
+/// The same on Android (D-16), where winit gives no scancode, and on macOS
+/// (PORT-007), whose codes are its own: the keys of a keyboard, a remote and
+/// the back button (as Escape).
+#[cfg(any(target_os = "android", target_os = "macos"))]
 fn evdev_code(key: &winit::keyboard::PhysicalKey) -> Option<u32> {
     use winit::keyboard::{KeyCode as K, NativeKeyCode, PhysicalKey};
     let code = match key {
@@ -222,9 +223,14 @@ impl std::fmt::Debug for Shell<'_> {
     }
 }
 
+/// Ctrl, or Command on macOS.
+fn control(state: ModifiersState) -> bool {
+    state.control_key() || (cfg!(target_os = "macos") && state.super_key())
+}
+
 fn modifiers(state: ModifiersState) -> Modifiers {
     Modifiers {
-        ctrl: state.control_key(),
+        ctrl: control(state),
         alt: state.alt_key(),
         shift: state.shift_key(),
     }
@@ -281,6 +287,10 @@ impl<'a> Shell<'a> {
         } else {
             ui.offer_setup();
         }
+        #[cfg(target_os = "macos")]
+        ui.handle(Inbound::SystemTheme(
+            gl.window.theme().map(|t| t == winit::window::Theme::Dark),
+        ));
         let proxy = Mutex::new(self.proxy.clone());
         let renderer = match gl.video_renderer(self.player, move || {
             if let Ok(proxy) = proxy.lock() {
@@ -372,6 +382,9 @@ impl<'a> Shell<'a> {
             }
             #[cfg(not(target_os = "android"))]
             crate::portal::open_file(dialog, self.waker.clone());
+        }
+        if ui.take_default_player() {
+            crate::default_player::start(self.waker.clone());
         }
         for url in ui.take_external() {
             crate::portal::open_uri(&url);
@@ -471,6 +484,13 @@ impl ApplicationHandler<UserEvent> for Shell<'_> {
                     return;
                 }
             }
+            // SET-003: the system's theme, which the window follows
+            #[cfg(target_os = "macos")]
+            WindowEvent::ThemeChanged(theme) => {
+                let dark = *theme == winit::window::Theme::Dark;
+                open.ui.handle(Inbound::SystemTheme(Some(dark)));
+                open.gl.window.request_redraw();
+            }
             WindowEvent::Focused(false) => {
                 open.ui.focus_lost();
                 open.gl.window.request_redraw();
@@ -534,7 +554,7 @@ impl ApplicationHandler<UserEvent> for Shell<'_> {
                     // whose controls the keyboard drives (NFR-A11Y-01): over the
                     // video Tab and the arrows would move its focus and Space
                     // would press the focused button
-                    if !(text_focus || (!taken && (mods.control_key() || open.ui.page_open()))) {
+                    if !(text_focus || (!taken && (control(mods) || open.ui.page_open()))) {
                         return;
                     }
                 }

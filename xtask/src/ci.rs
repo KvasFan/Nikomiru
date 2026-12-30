@@ -58,6 +58,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     })?;
     step("Windows build (ADR 0009)", windows_check)?;
     step("Android build (D-16)", android_check)?;
+    step("macOS build (PORT-007)", macos_check)?;
     step("architecture and headers", || arch::check_all(root))?;
     step("interface strings", || crate::i18n::check(root))?;
     step("licenses (cargo deny)", || licenses::check(root, true))?;
@@ -210,6 +211,55 @@ fn android_check() -> Result<()> {
         "-D",
         "warnings",
     ]))
+}
+
+/// The Apple silicon target (PORT-007).
+const MACOS: &str = "aarch64-apple-darwin";
+
+// T-PORT-010
+/// The app still builds for macOS, with clippy, as for Windows: checked, not
+/// linked, so neither Apple's SDK nor libmpv is needed (the assembly of the
+/// OCR is made by clang). Skipped without the target
+/// (`rustup target add aarch64-apple-darwin`) or clang.
+fn macos_check() -> Result<()> {
+    let sysroot = std::process::Command::new("rustc")
+        .args(["--print", "sysroot"])
+        .current_dir(util::root())
+        .output()?;
+    let sysroot = String::from_utf8_lossy(&sysroot.stdout).trim().to_string();
+    if !std::path::Path::new(&sysroot)
+        .join("lib/rustlib")
+        .join(MACOS)
+        .is_dir()
+    {
+        eprintln!("  skipped: the {MACOS} target is not installed");
+        return Ok(());
+    }
+    for program in ["clang", "llvm-ar"] {
+        if !util::have_program(program) {
+            eprintln!("  skipped: {program} is not installed");
+            return Ok(());
+        }
+    }
+    util::run(
+        cargo()
+            .env("CC_aarch64_apple_darwin", "clang")
+            .env("AR_aarch64_apple_darwin", "llvm-ar")
+            .env(
+                "CFLAGS_aarch64_apple_darwin",
+                "--target=arm64-apple-macos12",
+            )
+            .args([
+                "clippy",
+                "-p",
+                "nikomiru-app",
+                "--lib",
+                "--bins",
+                "--locked",
+            ])
+            .args(["--target", MACOS, "--target-dir", "target/mac"])
+            .args(["--", "-D", "warnings"]),
+    )
 }
 
 /// L6: `tests/e2e/`, a test target of nikomiru-app that exists only with the

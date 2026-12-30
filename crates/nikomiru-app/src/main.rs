@@ -45,6 +45,8 @@ pub(crate) fn main() -> ExitCode {
         }
     };
     let token = platform::take_activation_token();
+    #[cfg(target_os = "macos")]
+    platform::macos::extend_path();
 
     let debug = options.debug || std::env::var("NIKOMIRU_LOG").is_ok_and(|v| v == "debug");
     let paths = Paths::from_env();
@@ -73,6 +75,13 @@ pub(crate) fn main() -> ExitCode {
     let request = instance::Request {
         open: options.targets.clone(),
     };
+    // macOS (PORT-007): the socket's folder is the app's own
+    #[cfg(target_os = "macos")]
+    if let Some(dir) = &paths.runtime_dir
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        tracing::warn!("{}: {e}", dir.display());
+    }
     let server = match paths.socket_path() {
         None => {
             tracing::warn!("XDG_RUNTIME_DIR is not set: no single-instance check");
@@ -334,6 +343,15 @@ fn run(
     platform::force_c_numeric_locale();
     let proxy = event_loop.create_proxy();
     let waker: Arc<dyn Waker> = Arc::new(ProxyWaker::new(proxy.clone()));
+    // macOS (PORT-007): files from the Finder come as events
+    #[cfg(target_os = "macos")]
+    {
+        let waker = Arc::clone(&waker);
+        platform::macos::follow_opened(move |target| {
+            waker.wake(Inbound::Open(target));
+            waker.wake(Inbound::Activate);
+        });
+    }
 
     let (mut config, config_notice, invalid) = load_config(paths);
     // a file that could not be read is never written over with the defaults

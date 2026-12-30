@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Nikomiru for macOS (PORT-007). Apple's SDK may be used only on Apple's
+# hardware (ADR 0009), so this one build runs on GitHub's: by hand, or by
+# pushing the commit to build to the branch build/macos. Every other check
+# runs on the maintainer's machine (cargo xtask ci).
+name: macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/macos]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries and tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: |
+          brew install meson ninja pkgconf dylibbundler ffmpeg libass libplacebo
+          rustup toolchain install
+          cargo install --locked cargo-about@0.9.2 --features cli
+      - name: Build
+        run: packaging/macos/build.sh dist
+      - name: The app starts and plays
+        run: packaging/macos/smoke.sh dist/*.dmg smoke
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: nikomiru-macos
+          path: |
+            dist
+            smoke
+          if-no-files-found: ignore
+          retention-days: 7
