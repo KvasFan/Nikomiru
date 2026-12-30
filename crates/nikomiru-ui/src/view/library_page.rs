@@ -860,6 +860,10 @@ fn header(
                     {
                         out.push(Command::LibraryAddFolder);
                     }
+                    // one episode, without its folder (APP-003)
+                    if ui.button(tr(s, "videos-open-file")).clicked() {
+                        state.open_video = true;
+                    }
                 }
                 Shelf::Videos => {
                     if ui

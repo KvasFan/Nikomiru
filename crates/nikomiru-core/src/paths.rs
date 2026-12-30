@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 /// Name of Nikomiru's subdirectory in every XDG directory.
 pub const APP_DIR: &str = "nikomiru";
 
-/// Name of Nikomiru's folder in the profile's `AppData` (ADR 0009).
+/// Name of Nikomiru's folder in the profile's `AppData` (ADR 0009), and in
+/// macOS's `Library` (PORT-007).
 pub const WINDOWS_APP_DIR: &str = "Nikomiru";
 
 /// Errors while resolving the paths.
@@ -85,7 +86,9 @@ impl Paths {
     pub fn from_env() -> Result<Self, PathsError> {
         #[cfg(windows)]
         return Self::resolve_windows(|k| std::env::var_os(k));
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        return Self::resolve_macos(|k| std::env::var_os(k));
+        #[cfg(not(any(windows, target_os = "macos")))]
         Self::resolve(|k| std::env::var_os(k), |p| std::fs::read_to_string(p).ok())
     }
 
@@ -115,6 +118,24 @@ impl Paths {
             state_dir: local.join("state"),
             runtime_dir: Some(local),
             pictures_dir,
+        })
+    }
+
+    /// The paths on macOS (PORT-007): a folder in `Application Support`, the
+    /// cache in `Caches`. The runtime folder, for the single instance, is the
+    /// first one.
+    pub fn resolve_macos(var: impl Fn(&str) -> Option<OsString>) -> Result<Self, PathsError> {
+        let home = absolute(var("HOME")).ok_or(PathsError::NoHome)?;
+        let support = home
+            .join("Library/Application Support")
+            .join(WINDOWS_APP_DIR);
+        Ok(Self {
+            config_dir: support.join("config"),
+            data_dir: support.join("data"),
+            cache_dir: home.join("Library/Caches").join(WINDOWS_APP_DIR),
+            state_dir: support.join("state"),
+            runtime_dir: Some(support),
+            pictures_dir: home.join("Pictures"),
         })
     }
 
@@ -196,6 +217,10 @@ impl Paths {
     /// The user's own `mpv.conf`, which mpv reads and Nikomiru does not
     /// (`config=no`, PLY-005): offered on the Player page (PLY-016).
     pub fn user_mpv_conf(&self) -> PathBuf {
+        #[cfg(target_os = "macos")]
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(".config/mpv/mpv.conf");
+        }
         self.config_dir.parent().map_or_else(
             || self.config_dir.join("mpv.conf"),
             |c| c.join("mpv/mpv.conf"),
@@ -227,6 +252,22 @@ impl Paths {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    // T-PORT-010
+    #[cfg(unix)]
+    #[test]
+    fn macos_keeps_everything_in_the_library_folder() {
+        let p = Paths::resolve_macos(|k| (k == "HOME").then(|| "/Users/u".into())).unwrap();
+        let support = PathBuf::from("/Users/u/Library/Application Support/Nikomiru");
+        assert_eq!(p.config_dir, support.join("config"));
+        assert_eq!(p.data_dir, support.join("data"));
+        assert_eq!(
+            p.cache_dir,
+            PathBuf::from("/Users/u/Library/Caches/Nikomiru")
+        );
+        assert_eq!(p.socket_path(), Some(support.join("nikomiru.sock")));
+        assert_eq!(Paths::resolve_macos(|_| None), Err(PathsError::NoHome));
+    }
 
     #[cfg(unix)]
     fn resolve(vars: &[(&str, &str)], files: &[(&str, &str)]) -> Result<Paths, PathsError> {

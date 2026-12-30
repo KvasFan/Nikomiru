@@ -34,6 +34,10 @@ pub fn ownership_of(exe: &Path, flatpak: bool) -> Ownership {
     if system.iter().any(|p| text.starts_with(p)) {
         return Ownership::Package;
     }
+    // a macOS bundle is replaced whole, by the user
+    if text.contains(".app/Contents/MacOS/") {
+        return Ownership::Package;
+    }
     let Some(root) = exe.parent() else {
         return Ownership::ReadOnly;
     };

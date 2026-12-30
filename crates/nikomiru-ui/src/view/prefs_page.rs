@@ -278,6 +278,12 @@ fn general(ui: &mut Ui, s: &Scene<'_>, draft: &mut Config, out: &mut Vec<Command
         out.push(Command::SetupOpen);
     }
     hint(ui, &tr("setup-open-hint"));
+    // APP-004
+    section(ui, &tr("default-player"));
+    if ui.button(tr("default-player-set")).clicked() {
+        out.push(Command::DefaultPlayer);
+    }
+    hint(ui, &tr("default-player-hint"));
     section(ui, &tr("settings-keys"));
     ui.checkbox(&mut draft.general.keyring, tr("settings-keyring"));
     hint(ui, &tr("settings-keyring-hint"));
@@ -1247,6 +1253,18 @@ mod tests {
     }
 
     // T-UPD-003: checks are explicit; a package-owned install only gets directions.
+    // T-APP-004
+    #[test]
+    fn the_default_player_is_asked_for_with_a_button() {
+        let mut h = harness(SettingsTab::General, Config::default());
+        h.run();
+        h.get_by_label("default-player-set").scroll_to_me();
+        h.run();
+        h.get_by_label("default-player-set").click();
+        h.run();
+        assert!(matches!(&h.state().out[..], [Command::DefaultPlayer]));
+    }
+
     #[test]
     fn updates_are_explicit_and_respect_packages() {
         use crate::updates::{Available, Owner, State as U};

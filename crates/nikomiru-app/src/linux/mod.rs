@@ -14,6 +14,12 @@ pub mod dnd;
 pub mod android;
 #[cfg(target_os = "android")]
 pub use android::dnd;
+// macOS shares the Unix calls of this module (PORT-007)
+#[cfg(target_os = "macos")]
+#[path = "../macos/mod.rs"]
+pub mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::dnd;
 
 /// Stop a helper group created with `CommandExt::process_group(0)`, including
 /// wrappers whose children still hold extraction pipes open (DOC-004).
@@ -104,7 +110,22 @@ pub struct Signals(File);
 pub fn catch_termination_signals() -> std::io::Result<Signals> {
     let mut fds = [0; 2];
     // SAFETY: `fds` has room for the two descriptors `pipe2` writes.
-    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } != 0 {
+    #[cfg(not(target_os = "macos"))]
+    let made = unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) };
+    // macOS has no `pipe2`; no other thread starts a program yet
+    // SAFETY: as above; `fcntl` then only sets flags of the two descriptors.
+    #[cfg(target_os = "macos")]
+    let made = unsafe {
+        let made = libc::pipe(fds.as_mut_ptr());
+        if made == 0 {
+            for fd in fds {
+                libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                libc::fcntl(fd, libc::F_SETFL, libc::O_NONBLOCK);
+            }
+        }
+        made
+    };
+    if made != 0 {
         return Err(std::io::Error::last_os_error());
     }
     // SAFETY: `pipe2` just returned this descriptor and nothing else owns it.
@@ -145,13 +166,14 @@ impl Signals {
 }
 
 // bionic has iconv since Android 9 (API 28), which the libc crate does not
-// declare there (D-16)
-#[cfg(target_os = "android")]
+// declare there (D-16); on macOS it declares the system's, but as deprecated
+#[cfg(any(target_os = "android", target_os = "macos"))]
 #[allow(non_camel_case_types)]
 mod libc_iconv {
     pub use libc::*;
     pub type iconv_t = *mut c_void;
-    // SAFETY: bionic's declarations of these three functions (<iconv.h>).
+    // SAFETY: the system's declarations of these three functions (<iconv.h>).
+    #[cfg_attr(target_os = "macos", link(name = "iconv"))]
     unsafe extern "C" {
         pub fn iconv_open(to: *const c_char, from: *const c_char) -> iconv_t;
         pub fn iconv(
@@ -171,7 +193,7 @@ pub struct Iconv;
 
 impl nikomiru_subs::encoding::Decoder for Iconv {
     fn decode(&self, bytes: &[u8], encoding: &str) -> Option<String> {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "macos"))]
         use libc_iconv as libc;
         let from = std::ffi::CString::new(encoding).ok()?;
         // UTF-8 needs at most 4 bytes for any input character
@@ -208,7 +230,7 @@ impl nikomiru_subs::encoding::Decoder for Iconv {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 mod tests {
     use super::*;
 

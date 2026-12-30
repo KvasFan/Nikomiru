@@ -10,6 +10,7 @@
 pub mod cancel;
 pub mod clock;
 pub mod config;
+pub mod desktop_entry;
 pub mod error;
 pub mod fs;
 pub mod mining_profiles;

@@ -3114,6 +3114,20 @@ impl Session {
         }
     }
 
+    /// Nikomiru was asked to be the default player (APP-004): what came of it.
+    pub fn default_player_done(&mut self, result: Result<crate::DefaultPlayer, String>) {
+        use crate::DefaultPlayer;
+        let ok = result.is_ok();
+        let text = match result {
+            Ok(DefaultPlayer::Done) => self.tr("default-player-done", &[]),
+            Ok(DefaultPlayer::ChooseInSettings) => self.tr("default-player-settings", &[]),
+            Ok(DefaultPlayer::ByHand) => self.tr("default-player-by-hand", &[]),
+            Ok(DefaultPlayer::AtNextVideo) => self.tr("default-player-next-video", &[]),
+            Err(reason) => self.tr("default-player-failed", &[("reason", reason)]),
+        };
+        self.settings_status = Some((text, ok));
+    }
+
     /// The Library page opened (LIB-005): the home page read again, and the
     /// series open.
     pub fn library_open(&mut self) {
