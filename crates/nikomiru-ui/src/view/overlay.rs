@@ -587,8 +587,18 @@ pub(crate) struct Units {
     pub unit: f32,
     /// One pixel of the ASS play area (PlayResY), or `unit` without one.
     pub ass: f32,
-    /// The default font size, never below 8.
+    /// The default font size, never too small to read ([`smallest`]).
     pub font: f32,
+}
+
+/// The least size of a font set to `font_size`: on a phone held upright the
+/// video is a strip, and text in proportion to it cannot be read (PORT-006).
+fn smallest(font_size: f64, touch: bool) -> f32 {
+    if touch {
+        (font_size as f32 * 0.55).max(8.0)
+    } else {
+        8.0
+    }
 }
 
 pub(crate) fn units(video_height: f32, font_size: f64, play_res_y: Option<u32>) -> Units {
@@ -600,7 +610,7 @@ pub(crate) fn units(video_height: f32, font_size: f64, play_res_y: Option<u32>) 
     Units {
         unit,
         ass,
-        font: (font_size as f32 * unit).max(8.0),
+        font: (font_size as f32 * unit).max(smallest(font_size, cfg!(target_os = "android"))),
     }
 }
 
@@ -1612,6 +1622,10 @@ mod tests {
         assert_eq!(units(720.0, 36.0, Some(0)).ass, u.unit);
         // never below 8 px
         assert_eq!(units(100.0, 36.0, None).font, 8.0);
+        // on a phone, a size to read that still follows the one chosen
+        assert_eq!(smallest(36.0, false), 8.0);
+        assert_eq!(smallest(40.0, true), 22.0);
+        assert_eq!(smallest(8.0, true), 8.0);
     }
 
     #[test]

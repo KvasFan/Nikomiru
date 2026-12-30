@@ -4,6 +4,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+Android as the desktop (D-87, PORT-006).
+
+### Added
+
+- Android: web videos (yt-dlp), subtitles from speech (whisper.cpp) and PDF books (`pdftotext`) work: the programs come in the APK, with nothing to install. Shadowing records with the phone's microphone, once Android's permission is given.
+- Android: the on-screen keyboard writes into every field, Japanese composition included, and the page stays above it; Paste, Copy, Cut and Select all are over the keyboard. The clipboard goes both ways, and the texthooker can read it.
+- Android: "Open with" and "Share" from other apps take videos, books, comics, PDFs, subtitles, web addresses and the links of cards.
+- Android: the system's language and dark theme are followed; full screen hides the system's bars and turns a phone on its side.
+- Books, comics and PDFs dropped on the window, or given on opening, go to the reader instead of the player, on every system.
+- `packaging/android/tools.sh` builds the programs for the APK from sources checked by SHA-256.
+
+### Changed
+
+- Narrow windows: the reader's tools are in one "⋯" menu, a dictionary's buttons go under its name, and the setup assistant, the lists of books and the texthooker no longer run past the edge. The navigation rail shows every shelf in a low window.
+- The player's bar turns narrow as soon as its buttons do not fit, instead of at a fixed width: on a phone on its side the time ran under the volume.
+- Android: subtitles keep a readable size on an upright phone.
+
+### Fixed
+
+- Android: Back did nothing. It now closes one thing at a time, and leaves the app from its first page.
+- Android: ✕, ▾, ↻ and other symbols showed as empty boxes.
+- Android: dictionary popups covered the word looked up, by the height of the status bar.
+- Android: a change of density (a folding phone, another screen, the display size setting) kept the old scale until a restart.
+- Android: the video pauses, and its place is saved, when the app goes to the background; it no longer shows behind the status bar over a page.
+- A video opened while the Books page was shown stayed behind it.
+
+### Security
+
+- Update `zbus` and `zvariant` for RUSTSEC-2026-0724, RUSTSEC-2026-0740 and RUSTSEC-2026-0741: a message from another program on the D-Bus could cut Nikomiru off from it or use up its memory.
+
 ## [2.182.1] - 2026-12-23
 
 ### Fixed

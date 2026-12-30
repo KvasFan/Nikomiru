@@ -450,6 +450,18 @@ fn run(
             waker.wake(Inbound::SystemTheme(dark));
         });
     }
+    // Android (PORT-006): the theme too, with what the activity says
+    #[cfg(target_os = "android")]
+    {
+        use platform::android::activity;
+        waker.wake(Inbound::SystemTheme(activity::is_dark()));
+        let proxy = std::sync::Mutex::new(proxy.clone());
+        activity::listen(move |event| {
+            if let Ok(proxy) = proxy.lock() {
+                let _ = proxy.send_event(UserEvent::Activity(event));
+            }
+        });
+    }
     #[cfg(windows)]
     {
         let waker = Arc::clone(&waker);

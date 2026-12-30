@@ -190,6 +190,27 @@ pub fn record_job(ffmpeg: &Path, input: &str, ms: i64, wav: &Path) -> Option<Job
     Some(job)
 }
 
+/// A WAV file of raw mono samples of 16 bits at [`SAMPLE_RATE`], for a system
+/// that records them itself (Android).
+pub fn wav(samples: &[u8]) -> Vec<u8> {
+    let bytes = u32::try_from(samples.len()).unwrap_or(u32::MAX);
+    let mut out = Vec::with_capacity(samples.len() + 44);
+    out.extend(b"RIFF");
+    out.extend(bytes.saturating_add(36).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    // PCM, one channel
+    out.extend([1, 0, 1, 0]);
+    out.extend(SAMPLE_RATE.to_le_bytes());
+    out.extend((SAMPLE_RATE * 2).to_le_bytes());
+    // two bytes a sample, sixteen bits
+    out.extend([2, 0, 16, 0]);
+    out.extend(b"data");
+    out.extend(bytes.to_le_bytes());
+    out.extend(samples);
+    out
+}
+
 /// What is compared of a line: no spaces, punctuation or symbols; katakana
 /// as hiragana; Latin letters in lower case; full-width forms as ASCII.
 pub fn comparable(text: &str) -> Vec<char> {
@@ -363,5 +384,17 @@ mod tests {
         assert_eq!(similarity("あいうえお", ""), 0);
         assert_eq!(similarity("", ""), 0);
         assert!(similarity("おはようございます", "こんばんは") < 30);
+    }
+
+    // T-SHD-001: Android's raw samples become a file whisper.cpp reads.
+    #[test]
+    fn raw_samples_become_a_wav_file() {
+        let file = wav(&[1, 2, 3, 4]);
+        assert_eq!(file.len(), 48);
+        assert_eq!(&file[..4], b"RIFF");
+        assert_eq!(file[4..8], 40u32.to_le_bytes());
+        assert_eq!(file[24..28], 16_000u32.to_le_bytes());
+        assert_eq!(file[40..44], 4u32.to_le_bytes());
+        assert_eq!(&file[44..], [1, 2, 3, 4]);
     }
 }

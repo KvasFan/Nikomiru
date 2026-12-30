@@ -345,6 +345,17 @@ pub enum Inbound {
     Harness(Box<dyn FnOnce(&mut Ui) + Send>),
 }
 
+/// What the system's back button did ([`Ui::back`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Back {
+    /// Something was closed.
+    Taken,
+    /// It is to do what Esc does.
+    AsEsc,
+    /// Nothing to go back to: the app is left.
+    Leave,
+}
+
 impl std::fmt::Debug for Inbound {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let name = match self {
@@ -1630,6 +1641,13 @@ impl Ui {
     /// must not see it (it would move the focus with Tab or arrows, or press the
     /// focused button with Space).
     pub fn key(&mut self, key: Key, text_focus: bool) -> bool {
+        // the app's own file chooser is over everything: Esc closes it
+        if key.evdev == 1 && !text_focus && self.chooser.is_some() {
+            if key.pressed {
+                self.chooser = None;
+            }
+            return true;
+        }
         self.cover_popups();
         // Reader navigation precedes player shortcuts, which otherwise take
         // the arrows for seeking before the page can see them.
@@ -1754,9 +1772,30 @@ impl Ui {
             {
                 self.session.open_subtitle_file(path);
             }
+            Some(extension) if is_book(extension) => self.read(path),
             _ => self.session.open(path),
         }
         self.pump();
+    }
+
+    /// Opens a book or a manga given from outside in the reader, over the
+    /// video if there is one, which waits (BOK-001, PORT-006).
+    fn read(&mut self, path: &Path) {
+        self.session.backgrounded();
+        // the video stays paused, so nothing is left to do
+        self.session.popups.playback_changed_by_user();
+        let _ = self.session.popups.close_all();
+        let mut commands = Vec::new();
+        self.view.open_books_page(&mut commands);
+        // closing it leads to its shelf
+        self.view.books.from_library = Some(crate::view::library_page::Shelf::of(
+            &path.to_string_lossy(),
+        ));
+        self.view.books.settle = 3;
+        for command in commands {
+            self.apply(command);
+        }
+        self.session.book_add(path.to_path_buf());
     }
 
     /// Time-based work: the control bar, hover popups, the screensaver.
@@ -1848,6 +1887,102 @@ impl Ui {
             .map(|d| FileDialog::new(d, &self.session))
     }
 
+    /// The full screen asked for since the last call, for a system whose
+    /// window library has none (Android, PORT-006).
+    pub fn take_fullscreen(&mut self) -> Option<bool> {
+        self.view.fullscreen_asked.take()
+    }
+
+    /// The system's back button (Android, PORT-006), one step at a time: the
+    /// page on top, then the series or the shelf of the library, then the
+    /// video or the page under it, as Esc does; [`Back::Leave`] from the
+    /// first page with no video under it.
+    pub fn back(&mut self) -> Back {
+        if self.chooser.take().is_some() {
+            return Back::Taken;
+        }
+        if self.view.web_url_open {
+            self.view.web_url_open = false;
+            return Back::Taken;
+        }
+        if self.session.popups.is_open() && !self.session.popups_covered {
+            return Back::AsEsc;
+        }
+        if self.view.settings_open() {
+            self.view.close_settings();
+            return Back::Taken;
+        }
+        // over the video, its panels first
+        let over_video = self.video_shown()
+            && !self.view.books_page_open
+            && !self.view.hooker_page_open
+            && !self.session.popups_covered;
+        if over_video && self.session.line_tools.open {
+            self.session.line_tools_toggle(false);
+            self.pump();
+            return Back::Taken;
+        }
+        if over_video && self.view.sub_list_open {
+            self.view.sub_list_open = false;
+            return Back::Taken;
+        }
+        if !self.view.library_page_open || self.view.recall_covered(&self.session) {
+            return Back::AsEsc;
+        }
+        if self.session.library_page.series.is_some() {
+            self.run(Command::LibrarySeries(None));
+            return Back::Taken;
+        }
+        if self.view.library.show_first_shelf() {
+            return Back::Taken;
+        }
+        if self.session.view.loaded {
+            Back::AsEsc
+        } else {
+            Back::Leave
+        }
+    }
+
+    /// Closes the pages over the video for a file another app opens (Android,
+    /// PORT-006): it is what the user asked for last.
+    pub fn make_room(&mut self) {
+        self.chooser = None;
+        self.view.close_settings();
+        if self.session.setup_page.open {
+            self.session.setup_close();
+        }
+        self.pump();
+    }
+
+    /// Whether the frame just drawn is bright at the window's edges, where
+    /// Android's icons are to be dark (PORT-006); asked once a frame.
+    pub fn bright_edges(&self) -> bool {
+        crate::view::dict_page::take_bright_edges()
+    }
+
+    /// Whether a video is open and shown.
+    pub fn video_shown(&self) -> bool {
+        self.session.view.loaded && !self.view.library_page_open
+    }
+
+    /// The interface's scale in the settings, 1 for 100 % (SET-005).
+    pub fn scale(&self) -> f32 {
+        f32::from(self.session.look().scale) / 100.0
+    }
+
+    /// Draws the edits of the focused text field over the page, for systems
+    /// whose keyboard has no Ctrl (PORT-006); where its buttons are.
+    pub fn edit_bar(&self, ctx: &egui::Context) -> crate::Buttons {
+        crate::view::edit_bar::show(ctx, self.session.translator())
+    }
+
+    /// The app is out of sight (Android, PORT-006): the video waits, and the
+    /// position is saved, as the system may end the app without a word.
+    pub fn backgrounded(&mut self) {
+        self.session.backgrounded();
+        self.pump();
+    }
+
     /// Opens the app's own file chooser for `dialog`, in its folder or else
     /// `start`, where the system has no file dialog (Android, D-16); the
     /// choice comes back as [`Inbound::Chosen`] does.
@@ -1875,7 +2010,6 @@ impl Ui {
     }
 
     /// Runs one command, as a click of the view would.
-    #[cfg_attr(not(feature = "test-harness"), allow(dead_code))]
     pub(crate) fn run(&mut self, command: Command) {
         self.apply(command);
         self.pump();
@@ -3330,9 +3464,40 @@ impl Ui {
     }
 }
 
+/// Whether files with this extension, in lower case, are for the reader.
+fn is_book(extension: &str) -> bool {
+    matches!(
+        extension,
+        "epub"
+            | "cbz"
+            | "mokuro"
+            | "htmlz"
+            | "html"
+            | "htm"
+            | "xhtml"
+            | "txt"
+            | "md"
+            | "markdown"
+            | "rtf"
+            | "docx"
+            | "pdf"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // T-PORT-009
+    #[test]
+    fn books_go_to_the_reader() {
+        for book in ["epub", "cbz", "pdf", "txt"] {
+            assert!(is_book(book), "{book}");
+        }
+        for other in ["mkv", "zip", "srt", "mp3", ""] {
+            assert!(!is_book(other), "{other}");
+        }
+    }
 
     // T-POP-011
     #[test]

@@ -826,6 +826,7 @@ hooker-waiting = フッカーを待っています…
 hooker-clear = 消去
 hooker-clipboard = クリップボードも読み取る
 hooker-hint = Textractor や LunaTranslator の WebSocket から届いた行がここに表示されます。単語をクリックして検索し、ポップアップからカードを作成できます（文のみで、画像と音声はありません）。Ctrl+V でコピーした内容を追加します。バックグラウンドでのクリップボードの読み取りには wl-paste または xclip が必要で、GNOME Wayland では動作しません。日本語のテキストのみ保持します。
+hooker-hint-android = 別の端末の Textractor や LunaTranslator の WebSocket から届いた行と、ほかのアプリでコピーしたテキスト（Nikomiru に戻ったとき）がここに表示されます。単語をタップして検索し、ポップアップからカードを作成できます（文のみで、画像と音声はありません）。日本語のテキストのみ保持します。
 hooker-no-clipboard = クリップボードを読み取るプログラムがありません。wl-paste または xclip をインストールしてください。
 
 books-title = 本
@@ -1808,3 +1809,12 @@ chooser-cancel = キャンセル
 chooser-use-folder = このフォルダーを使う
 chooser-filter = 表示
 chooser-save = 保存
+
+## The edits over the on-screen keyboard (PORT-006, Android)
+shadow-ask-android = Android がマイクの使用許可を求めます。許可してから、もう一度録音してください。
+edit-paste = 貼り付け
+edit-copy = コピー
+edit-cut = 切り取り
+edit-all = すべて選択
+setup-ankidroid-steps = AnkiDroid をインストールして一度開き、「再試行」を押して、Nikomiru にコレクションの使用を許可してください。
+setup-tools-hint-android = これらのツールはアプリに含まれています。インストールは不要です。下のモデルは必要に応じてダウンロードします。

@@ -44,7 +44,7 @@ const MPV_LIBS: [&str; 9] = [
 ];
 
 const USAGE: &str = "cargo xtask android --libmpv <libmpv-….aar> [--ffmpeg <dir of \
-    packaging/android/ffmpeg.sh>] [--abi arm64-v8a,x86_64] [--keystore <release.jks>] \
+    packaging/android/ffmpeg.sh and tools.sh>] [--abi arm64-v8a,x86_64] [--keystore <release.jks>] \
     [--pass-file <file with its password>] [--debug]";
 
 /// The SDK and NDK folders and the tools taken from them.
@@ -358,6 +358,18 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 .with_context(|| format!("no SOURCES.txt in {}", dir.display()))?,
         );
     }
+    // the other programs (packaging/android/tools.sh), when they are there
+    let maps = ffmpeg.as_ref().map(|dir| dir.join("poppler-data.zip"));
+    let maps = maps.filter(|p| p.is_file());
+    match (&ffmpeg, &maps) {
+        (Some(dir), Some(_)) => {
+            notes.push('\n');
+            notes.push_str(&std::fs::read_to_string(dir.join("TOOLS-SOURCES.txt"))?);
+        }
+        _ => eprintln!(
+            "warning: no programs of tools.sh: PDF books and speech will not be read on Android"
+        ),
+    }
     {
         // a new archive with aapt2's entries copied as they are, then ours
         let mut linked = zip::ZipArchive::new(std::fs::File::open(&linked_apk)?)?;
@@ -386,6 +398,24 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ] {
             apk.start_file(format!("assets/{name}"), deflated)?;
             std::io::copy(&mut std::fs::File::open(&source)?, &mut apk)?;
+        }
+        // Python's modules are of one ABI: an APK with both has a library of
+        // Python's for each, and the app takes its own
+        if let Some(dir) = ffmpeg.as_ref().filter(|_| maps.is_some()) {
+            let stored = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            for (abi, _) in &abis {
+                let name = format!("python-{abi}.zip");
+                apk.start_file(format!("assets/{name}"), stored)?;
+                std::io::copy(&mut std::fs::File::open(dir.join(&name))?, &mut apk)?;
+            }
+        }
+        if let Some(maps) = &maps {
+            // compressed already: the app reads it as it is
+            let stored = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            apk.start_file("assets/poppler-data.zip", stored)?;
+            std::io::copy(&mut std::fs::File::open(maps)?, &mut apk)?;
         }
         apk.start_file("assets/SOURCES.txt", deflated)?;
         apk.write_all(notes.as_bytes())?;

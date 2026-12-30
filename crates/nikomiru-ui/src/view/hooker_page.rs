@@ -127,7 +127,7 @@ fn header(ui: &mut Ui, s: &Scene<'_>, state: &mut State, out: &mut Vec<Command>)
     let Some(draft) = state.draft.as_mut() else {
         return close;
     };
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let label = ui.label(tr(s, "servers-address"));
         ui.add(TextEdit::singleline(&mut draft.url).desired_width(240.0))
             .labelled_by(label.id);
@@ -140,10 +140,12 @@ fn header(ui: &mut Ui, s: &Scene<'_>, state: &mut State, out: &mut Vec<Command>)
             out.push(Command::HookerSave(Box::new(draft.clone())));
         }
     });
-    ui.add(
-        egui::Label::new(RichText::new(tr(s, "hooker-hint")).color(palette::current().details))
-            .wrap(),
-    );
+    let hint = if cfg!(target_os = "android") {
+        "hooker-hint-android"
+    } else {
+        "hooker-hint"
+    };
+    ui.add(egui::Label::new(RichText::new(tr(s, hint)).color(palette::current().details)).wrap());
     if let Some((text, ok)) = &s.page.status {
         let shade = if *ok {
             palette::current().good
@@ -182,6 +184,7 @@ pub(crate) fn draw(
         .constrain(false)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
+            super::dict_page::fill_window(ui, palette::current().page);
             Frame::new()
                 .fill(palette::current().page)
                 .inner_margin(Margin::same(24))

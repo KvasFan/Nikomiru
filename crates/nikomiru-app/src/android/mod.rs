@@ -2,12 +2,15 @@
 
 //! What Android adds to the Linux calls (D-16, ADR 0009): the activity the
 //! app runs in, the folders Android gives it, the Java VM handed to FFmpeg,
-//! FFmpeg's programs, AnkiDroid's collection, and no drag and drop.
+//! the programs that come in the APK, AnkiDroid's collection, the touch input,
+//! and no drag and drop.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+pub mod activity;
 pub mod ankidroid;
+pub mod touch;
 
 pub use winit::platform::android::activity::AndroidApp;
 
@@ -26,18 +29,47 @@ pub fn start(app: AndroidApp) {
     if APP.set(app).is_err() {
         tracing::warn!("the Android activity was set twice");
     }
-    find_ffmpeg(&files);
+    follow_the_system();
+    find_programs(&files);
+    find_program_data(&files);
     nikomiru_anki::bridge::install(Box::new(nikomiru_anki::bridge::Dispatcher::new(
         ankidroid::AnkiDroid,
     )));
 }
 
-/// FFmpeg's programs come in the APK as `libffmpeg.so` and `libffprobe.so`
-/// beside the app's libraries, the one place Android lets an app run its
-/// own programs from (`packaging/android/ffmpeg.sh`). Links named `ffmpeg`
-/// and `ffprobe` in `files/bin` point at them, and `NIKOMIRU_FFMPEG` at that
-/// folder (EXT-001).
-fn find_ffmpeg(files: &Path) {
+/// What a desktop session has in its environment: the user's language, and a
+/// pictures folder other apps see (the screenshots, PLY-011).
+fn follow_the_system() {
+    let mut pairs = vec![(
+        "XDG_PICTURES_DIR",
+        "/storage/emulated/0/Pictures".to_string(),
+    )];
+    if let Some(language) = activity::language() {
+        pairs.push(("LANG", format!("{language}.UTF-8")));
+    }
+    for (name, value) in pairs {
+        // SAFETY: still at start, before any other thread of the app reads
+        // the environment.
+        unsafe { std::env::set_var(name, value) };
+    }
+}
+
+/// The programs that come in the APK as libraries, and their names.
+const PROGRAMS: [(&str, &str); 6] = [
+    ("ffmpeg", "libffmpeg.so"),
+    ("ffprobe", "libffprobe.so"),
+    ("whisper-cli", "libwhisper-cli.so"),
+    ("pdftotext", "libpdftotext.so"),
+    ("yt-dlp", "libyt-dlp.so"),
+    ("qjs", "libqjs.so"),
+];
+
+/// The programs come in the APK named as libraries, beside the app's own, the
+/// one place Android lets an app run its own programs from
+/// (`packaging/android/ffmpeg.sh`, `tools.sh`). Links with their real names in
+/// `files/bin` point at them; that folder is `NIKOMIRU_FFMPEG` (EXT-001) and
+/// the first of `PATH`, where the others are looked for.
+fn find_programs(files: &Path) {
     let libraries = match with_activity(|env, activity| {
         let info = env
             .call_method(
@@ -69,18 +101,118 @@ fn find_ffmpeg(files: &Path) {
     }
     let bin = files.join("bin");
     let linked = std::fs::create_dir_all(&bin).and_then(|()| {
-        for (name, library) in [("ffmpeg", "libffmpeg.so"), ("ffprobe", "libffprobe.so")] {
+        for (name, library) in PROGRAMS {
             let link = bin.join(name);
             let _ = std::fs::remove_file(&link);
+            if !libraries.join(library).is_file() {
+                continue;
+            }
             std::os::unix::fs::symlink(libraries.join(library), &link)?;
         }
         Ok(())
     });
     match linked {
         // SAFETY: still at start, before any other thread of the app exists.
-        Ok(()) => unsafe { std::env::set_var("NIKOMIRU_FFMPEG", &bin) },
+        Ok(()) => unsafe {
+            std::env::set_var("NIKOMIRU_FFMPEG", &bin);
+            let mut path = bin.into_os_string();
+            if let Some(old) = std::env::var_os("PATH") {
+                path.push(":");
+                path.push(old);
+            }
+            std::env::set_var("PATH", path);
+        },
         Err(e) => tracing::warn!("{}: {e}", bin.display()),
     }
+}
+
+/// The data the programs of `tools.sh` read comes in the APK as archives:
+/// Poppler's character maps for PDFs in Japanese without their own, and
+/// Python's library with yt-dlp. Each is unpacked once for each version of the
+/// app, in a folder its program is told of.
+fn find_program_data(files: &Path) {
+    #[cfg(target_arch = "aarch64")]
+    let python = c"python-arm64-v8a.zip";
+    #[cfg(not(target_arch = "aarch64"))]
+    let python = c"python-x86_64.zip";
+    let archives = [
+        ("poppler-data", "NIKOMIRU_POPPLER_DATA", c"poppler-data.zip"),
+        ("python", "NIKOMIRU_PYTHON", python),
+    ];
+    let mut waiting = Vec::new();
+    for (name, variable, asset) in archives {
+        let folder = files.join(name);
+        // SAFETY: still at start, before any other thread of the app exists.
+        unsafe { std::env::set_var(variable, &folder) };
+        if std::fs::read_to_string(folder.join("version"))
+            .is_ok_and(|v| v == env!("CARGO_PKG_VERSION"))
+        {
+            continue;
+        }
+        let bytes = app().and_then(|app| {
+            let mut asset = app.asset_manager().open(asset)?;
+            asset.buffer().ok().map(<[u8]>::to_vec)
+        });
+        match bytes {
+            Some(bytes) => waiting.push((folder, bytes)),
+            None => tracing::info!("this APK has no {name}"),
+        }
+    }
+    let certificates = files.join("certificates.pem");
+    // SAFETY: as above.
+    unsafe { std::env::set_var("SSL_CERT_FILE", &certificates) };
+    // a second or two on a phone: not before the first frame
+    let spawned = std::thread::Builder::new()
+        .name("program-data".into())
+        .spawn(move || {
+            for (folder, bytes) in waiting {
+                if let Err(e) = unpack(&folder, bytes) {
+                    tracing::warn!("{}: {e}", folder.display());
+                }
+            }
+            if let Err(e) = gather_certificates(&certificates) {
+                tracing::warn!("the system's certificates: {e}");
+            }
+        });
+    if let Err(e) = spawned {
+        tracing::warn!("program data thread: {e}");
+    }
+}
+
+/// Unpacks an archive of the APK to `folder`; its version is written last, so
+/// one cut short is unpacked again.
+fn unpack(folder: &Path, bytes: Vec<u8>) -> std::io::Result<()> {
+    let _ = std::fs::remove_dir_all(folder);
+    std::fs::create_dir_all(folder)?;
+    zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .and_then(|mut z| z.extract(folder))
+        .map_err(std::io::Error::other)?;
+    std::fs::write(folder.join("version"), env!("CARGO_PKG_VERSION"))
+}
+
+/// Android's certificate authorities in one file, which OpenSSL reads
+/// (`SSL_CERT_FILE`, for Python): the system's folder names them in a way
+/// OpenSSL has left. Written anew at each start, as the system updates them.
+fn gather_certificates(to: &Path) -> std::io::Result<()> {
+    let folder = [
+        "/apex/com.android.conscrypt/cacerts",
+        "/system/etc/security/cacerts",
+    ]
+    .into_iter()
+    .find_map(|p| std::fs::read_dir(p).ok())
+    .ok_or_else(|| std::io::Error::other("no folder of certificates"))?;
+    let mut all = String::new();
+    for file in folder.flatten() {
+        let text = std::fs::read_to_string(file.path())?;
+        // each file has the certificate, then a description of it
+        if let Some(end) = text.find("-----END CERTIFICATE-----") {
+            all.push_str(&text[..end]);
+            all.push_str("-----END CERTIFICATE-----\n");
+        }
+    }
+    let new = to.with_extension("new");
+    std::fs::write(&new, all)?;
+    std::fs::rename(&new, to)
 }
 
 /// The activity, once [`start`] has run.
@@ -152,39 +284,6 @@ pub fn with_activity<T>(
         act(env, &activity)
     })
     .map_err(|e: jni::errors::Error| e.to_string())
-}
-
-/// The parts of a window of `size` pixels the system bars cover, in points
-/// of `pixels_per_point`: the window less the activity's content rectangle.
-pub fn safe_area(
-    size: winit::dpi::PhysicalSize<u32>,
-    pixels_per_point: f32,
-) -> Option<egui::SafeAreaInsets> {
-    let rect = app()?.content_rect();
-    if rect.right <= rect.left || rect.bottom <= rect.top || pixels_per_point <= 0.0 {
-        return None;
-    }
-    let (width, height) = (
-        i32::try_from(size.width).ok()?,
-        i32::try_from(size.height).ok()?,
-    );
-    static LOGGED: std::sync::Once = std::sync::Once::new();
-    LOGGED.call_once(|| {
-        tracing::info!(
-            "window {width}x{height}, content {},{} – {},{}",
-            rect.left,
-            rect.top,
-            rect.right,
-            rect.bottom
-        );
-    });
-    let points = |pixels: i32| pixels.clamp(0, 4096) as f32 / pixels_per_point;
-    Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
-        left: points(rect.left),
-        top: points(rect.top),
-        right: points(width - rect.right),
-        bottom: points(height - rect.bottom),
-    }))
 }
 
 /// Drag and drop: none on Android (files come from the in-app chooser).

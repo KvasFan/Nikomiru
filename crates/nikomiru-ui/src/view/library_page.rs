@@ -197,6 +197,19 @@ impl State {
         self.statistics = false;
     }
 
+    /// Back to the first shelf; whether another tab was shown.
+    pub(crate) fn show_first_shelf(&mut self) -> bool {
+        let elsewhere = self.statistics
+            || self.review
+            || self.server.is_some()
+            || self.shelf != Shelf::default();
+        if elsewhere {
+            self.reset();
+            self.shelf = Shelf::default();
+        }
+        elsewhere
+    }
+
     /// Forgets what was typed and ticked; the covers stay, they cost a
     /// decode each.
     pub(crate) fn reset(&mut self) {
@@ -376,7 +389,10 @@ pub(crate) fn draw(
         if with_rail {
             // expanded, the names beside the icons, on a window wide enough;
             // compact, the names under them, on a narrower one
-            let compact = screen.width() < RAIL_EXPANDED_MIN_WIDTH;
+            // compact too on a low one (a phone on its side): the names of the
+            // expanded rail take more room than there is
+            let compact =
+                screen.width() < RAIL_EXPANDED_MIN_WIDTH || screen.height() < RAIL_SHORT_HEIGHT;
             let width = if compact {
                 RAIL_COMPACT_WIDTH
             } else {
@@ -490,6 +506,8 @@ fn tab(ui: &mut Ui, chosen: bool, text: &str) -> bool {
 const RAIL_MIN_WIDTH: f32 = 900.0;
 /// From this width on the rail has the names beside the icons.
 const RAIL_EXPANDED_MIN_WIDTH: f32 = 1400.0;
+/// Under this height the rail has the icons alone (a phone on its side).
+const RAIL_SHORT_HEIGHT: f32 = 520.0;
 /// The rail's width, expanded and compact.
 const RAIL_WIDTH: f32 = 220.0;
 const RAIL_COMPACT_WIDTH: f32 = 88.0;
@@ -620,7 +638,12 @@ fn navigation_rail(
 ) {
     let p = palette::current();
     ui.painter().rect_filled(rect, 24.0, p.rail);
-    let inner = rect.shrink2(vec2(if compact { 6.0 } else { 10.0 }, 16.0));
+    // low, a compact rail has the icons alone: every shelf stays in sight
+    let short = compact && rect.height() < RAIL_SHORT_HEIGHT;
+    let inner = rect.shrink2(vec2(
+        if compact { 6.0 } else { 10.0 },
+        if short { 6.0 } else { 16.0 },
+    ));
     let mut ui = ui.new_child(
         UiBuilder::new()
             .max_rect(inner)
@@ -629,7 +652,7 @@ fn navigation_rail(
     ui.spacing_mut().item_spacing.y = 2.0;
     let item = |ui: &mut Ui, icon: Icon, name: &str, chosen: bool| {
         if compact {
-            icons::rail_item(ui, icon, name, chosen)
+            icons::rail_item(ui, icon, name, chosen, short)
         } else {
             icons::nav_item(ui, icon, name, chosen)
         }
@@ -645,19 +668,30 @@ fn navigation_rail(
             );
         });
     }
-    ui.add_space(14.0);
+    if !short {
+        ui.add_space(14.0);
+    }
     let all = destinations(s, state);
     let mut chosen_now = None;
     ScrollArea::vertical()
         .id_salt("library-rail")
-        .max_height((inner.height() - if compact { 190.0 } else { 160.0 }).max(48.0))
+        .max_height(
+            (inner.height()
+                - match (short, compact) {
+                    (true, _) => 78.0,
+                    (_, true) => 190.0,
+                    _ => 160.0,
+                })
+            .max(48.0),
+        )
         .show(&mut ui, |ui| {
             for (i, (to, name, icon, chosen)) in all.iter().enumerate() {
                 // the shelves, then what is not a shelf
                 if i > 0 && matches!(to, Destination::Statistics) {
-                    ui.add_space(6.0);
+                    let around = if short { 0.0 } else { 6.0 };
+                    ui.add_space(around);
                     ui.separator();
-                    ui.add_space(6.0);
+                    ui.add_space(around);
                 }
                 if item(ui, *icon, name, *chosen) {
                     chosen_now = Some((to.clone(), *chosen));
@@ -668,7 +702,11 @@ fn navigation_rail(
         go(&to, chosen, s, state, out);
     }
     // the foot: the tools and the settings
-    let foot_height = if compact { 130.0 } else { 100.0 };
+    let foot_height = match (short, compact) {
+        (true, _) => 72.0,
+        (_, true) => 130.0,
+        _ => 100.0,
+    };
     let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - foot_height), inner.max);
     let mut foot_ui = ui.new_child(
         UiBuilder::new()
@@ -903,6 +941,10 @@ fn videos(ui: &mut Ui, s: &Scene<'_>, state: &mut State, out: &mut Vec<Command>)
                 .desired_width(ui.available_width().clamp(160.0, 360.0)),
         )
         .labelled_by(label.id);
+        // the name's field stays by its label
+        if ui.available_width() < 260.0 {
+            ui.end_row();
+        }
         let label = ui.label(tr(s, "videos-link-title"));
         ui.add(TextEdit::singleline(&mut state.link_title).desired_width(180.0))
             .labelled_by(label.id);
@@ -2862,6 +2904,25 @@ mod tests {
         click(&mut h, "library-tools");
         let out = click(&mut h, "phrases-title");
         assert!(matches!(&out[..], [Command::PhrasesOpen]), "{out:?}");
+        // a phone on its side (PORT-006): every item of the rail in sight
+        let mut h = harness_sized(page(), vec2(1000.0, 350.0));
+        h.run();
+        let mut below = 0.0;
+        for name in [
+            "tab-books",
+            "tab-manga",
+            "tab-web",
+            "stats-title",
+            "library-tools",
+            "settings-title",
+        ] {
+            let rect = h.get_by_label(name).rect();
+            assert!(
+                rect.top() >= below && rect.bottom() <= 350.0,
+                "{name}: {rect:?}"
+            );
+            below = rect.bottom();
+        }
         // narrow: the tabs above the page, under the app's name
         let mut h = harness_sized(page(), vec2(700.0, 900.0));
         h.run();

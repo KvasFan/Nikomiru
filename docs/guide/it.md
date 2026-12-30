@@ -418,7 +418,11 @@ Dalla 2.180.0 il rilascio contiene `nikomiru-<versione>-android.apk` per Android
 - La prima volta che aggiungi una cartella o apri un file, Android apre le impostazioni su **Accesso a tutti i file**: consentilo a Nikomiru e torna indietro. Nikomiru mostra poi il suo selettore della memoria del telefono (per esempio `/storage/emulated/0/Movies`).
 - Le pagine sono quelle del desktop. In verticale sono disegnate più piccole per entrare; la barra del player tiene play, il tempo e i sottotitoli, e **⋯** raccoglie volume, velocità, tracce, capitoli e impostazioni. Le impostazioni occupano lo schermo, con le schede nell’elenco in alto a sinistra.
 - **Le schede vanno in AnkiDroid** (dalla 2.181.0): installa AnkiDroid e aprilo una volta; in Impostazioni → Anki l’indirizzo è `ankidroid://` (già impostato se non l’hai cambiato). La prima volta che Nikomiru parla con AnkiDroid, Android chiede se può usarne la raccolta: consentilo, poi premi di nuovo **Prova la connessione** o **Crea mazzo Lapis**. Le schede hanno l’audio della frase e l’immagine; i nomi dei file li sceglie AnkiDroid.
-- FFmpeg è incluso nell’APK (dalla 2.181.0): sottotitoli incorporati, miniature e media delle schede funzionano come sul desktop.
+- FFmpeg è incluso nell’APK (dalla 2.181.0): sottotitoli incorporati, miniature e media delle schede funzionano come sul desktop. Dopo la 2.182.1 lo sono anche yt-dlp, whisper.cpp e `pdftotext`: video web, sottotitoli dal parlato (dopo aver scaricato il modello vocale nell’assistente di configurazione) e libri PDF non richiedono altre installazioni. Un nuovo yt-dlp arriva con un nuovo APK.
+- **Da altre app**: usa «Apri con» su un video, un libro, un fumetto, un PDF o un sottotitolo, oppure «Condividi» sulla pagina di un video web, e scegli Nikomiru.
+- **Campi di testo**: un tocco apre la tastiera, con **Incolla**, **Copia**, **Taglia** e **Seleziona tutto** sopra di essa. **Indietro** chiude una cosa alla volta.
+- Lo **schermo intero** è nel menu **⋯** del player: nasconde le barre di sistema e gira il telefono in orizzontale; Indietro lo lascia.
+- Lo **shadowing** chiede il microfono la prima volta: consentilo, poi registra di nuovo.
 - Con **Conservale nel portachiavi di sistema** (Impostazioni → Generali), le chiavi sono sigillate dall’Android Keystore (dalla 2.181.0).
 - Per segnalare un problema con un log dettagliato, crea un file vuoto `debug-log` nella cartella dell’app (con `adb shell run-as io.github.kvasfan.nikomiru touch files/debug-log` su una build di debug) e leggi `adb logcat`.
 

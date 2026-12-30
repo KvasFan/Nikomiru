@@ -842,6 +842,7 @@ hooker-waiting = Waiting for the hooker…
 hooker-clear = Clear
 hooker-clipboard = Read the clipboard too
 hooker-hint = Lines from Textractor's or LunaTranslator's WebSocket appear here: click a word to look it up, and make a card from the popup, with the sentence and no picture or audio. Ctrl+V adds what you copied. Reading the clipboard in the background needs wl-paste or xclip, and does not work on GNOME Wayland; only Japanese text is kept.
+hooker-hint-android = Lines from Textractor's or LunaTranslator's WebSocket on another device appear here, and the text you copy in other apps when you come back to Nikomiru: tap a word to look it up, and make a card from the popup, with the sentence and no picture or audio. Only Japanese text is kept.
 hooker-no-clipboard = No program to read the clipboard: install wl-paste or xclip.
 
 books-title = Books
@@ -1825,3 +1826,12 @@ chooser-cancel = Cancel
 chooser-use-folder = Use this folder
 chooser-filter = Show
 chooser-save = Save
+
+## The edits over the on-screen keyboard (PORT-006, Android)
+shadow-ask-android = Android asks whether Nikomiru may use the microphone: allow it, then record again.
+edit-paste = Paste
+edit-copy = Copy
+edit-cut = Cut
+edit-all = Select all
+setup-ankidroid-steps = Install AnkiDroid, open it once, then press Try again and allow Nikomiru to use its collection.
+setup-tools-hint-android = These tools come with the app: nothing to install. The models below are downloaded on request.

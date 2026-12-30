@@ -32,6 +32,8 @@ pub(crate) struct State {
     pub progress: Option<egui::Rect>,
     /// Where the "more" button of a narrow bar was drawn last (PLY-024).
     pub more: Option<egui::Rect>,
+    /// The window's width the wide bar needs, as measured last.
+    wide_width: f32,
     /// How wide the controls at the bar's right were last drawn: the
     /// chapter's name takes only the room left of them.
     pub right_width: f32,
@@ -430,6 +432,13 @@ fn preview(
         });
 }
 
+/// Android has ⏸ only as an orange picture.
+const PAUSE: &str = if cfg!(target_os = "android") {
+    "❚❚"
+} else {
+    "⏸"
+};
+
 /// Below this width (in points) the bar keeps only what is used most and
 /// puts the rest in a menu (PLY-024).
 const COMPACT_WIDTH: f32 = 720.0;
@@ -458,7 +467,7 @@ impl Tool {
     fn label(self, s: &Session, view: &View) -> (&'static str, String) {
         let tr = |id: &str| s.translator().tr(id, &[]);
         match self {
-            Tool::Fullscreen if view.fullscreen => ("🗗", tr("exit-fullscreen")),
+            Tool::Fullscreen if view.fullscreen => ("⛶", tr("exit-fullscreen")),
             Tool::Fullscreen => ("⛶", tr("fullscreen")),
             Tool::Open => ("📂", tr("open-file")),
             Tool::WebVideo => ("↗", tr("webvideo-open")),
@@ -694,7 +703,11 @@ pub(crate) fn show(
                     }
                     preview(ui.ctx(), s, &mut view.bar, &slider, duration, out);
 
-                    let compact = screen.width() < COMPACT_WIDTH;
+                    // a wide bar whose buttons met the time is a narrow one too: a
+                    // phone on its side, a longer language, one more menu
+                    let compact =
+                        screen.width() < COMPACT_WIDTH || screen.width() < view.bar.wide_width;
+                    let row = ui.available_width();
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = if compact { 6.0 } else { 10.0 };
                         // LIB-005: back to the library, in words
@@ -711,7 +724,7 @@ pub(crate) fn show(
                         let (glyph, name) = if v.paused {
                             ("▶", tr("play"))
                         } else {
-                            ("⏸", tr("pause"))
+                            (PAUSE, tr("pause"))
                         };
                         if icon(ui, v.loaded, glyph, &name) {
                             out.push(Command::Action(Action::PlayPause));
@@ -786,6 +799,15 @@ pub(crate) fn show(
                             },
                         );
                         view.bar.right_width = right.inner;
+                        if !compact {
+                            let left = time.rect.right() - ui.min_rect().left();
+                            let needed = left + right.inner + 2.0 * ui.spacing().item_spacing.x;
+                            // with the frame's margins
+                            view.bar.wide_width = needed + screen.width() - row;
+                            if needed > row {
+                                ui.ctx().request_discard("the bar is narrow");
+                            }
+                        }
                     });
                 });
         });
