@@ -30,6 +30,10 @@ Android as the desktop (D-87, PORT-006).
 - Android: the video pauses, and its place is saved, when the app goes to the background; it no longer shows behind the status bar over a page.
 - A video opened while the Books page was shown stayed behind it.
 
+### Security
+
+- Update `zbus` and `zvariant` for RUSTSEC-2026-0724, RUSTSEC-2026-0740 and RUSTSEC-2026-0741: a message from another program on the D-Bus could cut Nikomiru off from it or use up its memory.
+
 ## [2.182.1] - 2026-12-23
 
 ### Fixed
