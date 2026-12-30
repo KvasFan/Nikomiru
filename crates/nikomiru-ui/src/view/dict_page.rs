@@ -364,6 +364,26 @@ pub(crate) fn draw(
     asked
 }
 
+thread_local! {
+    /// Whether what [`fill_window`] drew last in this frame is bright.
+    static BRIGHT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the window's edges were bright in the frame just drawn; the next
+/// one starts from the video's black.
+pub(crate) fn take_bright_edges() -> bool {
+    BRIGHT.take()
+}
+
+/// Fills the whole window, the parts under Android's bars and beside its
+/// camera too (PORT-006), where the page's own content does not go.
+pub(super) fn fill_window(ui: &Ui, color: Color32) {
+    let window = ui.ctx().viewport_rect();
+    BRIGHT.set(color.is_opaque() && color.intensity() > 0.5);
+    // a painter of its own: the page's is clipped to its content
+    egui::Painter::new(ui.ctx().clone(), ui.layer_id(), window).rect_filled(window, 0.0, color);
+}
+
 /// A layer over the whole window, shaded with `shade`, that takes every
 /// click: what is under it does not react.
 pub(super) fn full_screen(
@@ -379,8 +399,8 @@ pub(super) fn full_screen(
         .constrain(false)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
-            let (rect, _) = ui.allocate_exact_size(screen.size(), Sense::click());
-            ui.painter().rect_filled(rect, 0.0, shade);
+            ui.allocate_exact_size(screen.size(), Sense::click());
+            fill_window(ui, shade);
             content(ui);
         });
 }
@@ -496,7 +516,6 @@ fn row(
 ) -> Rect {
     let t = |key: &str| tr(key, &[]);
     let (id, r) = (m.id, m.record);
-    let (up, down) = (place.up, place.down);
     let mut frame = Frame::new()
         .fill(if r.enabled {
             palette::current().row
@@ -511,6 +530,8 @@ fn row(
     frame
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            // too little beside the buttons for the name: they go under it
+            let narrow = ui.available_width() < 620.0;
             if place.dragged {
                 ui.multiply_opacity(0.5);
             }
@@ -529,7 +550,11 @@ fn row(
                 // name and details, or the rename field; then, from the right,
                 // four glyphs, the CSS button and the block state menu
                 let buttons = 4.0 * 34.0 + CSS_BUTTON + MENU + 6.0 * ui.spacing().item_spacing.x;
-                let room = (ui.available_width() - buttons).max(80.0);
+                let room = if narrow {
+                    ui.available_width()
+                } else {
+                    ui.available_width() - buttons
+                };
                 let mut renamed = false;
                 ui.vertical(|ui| {
                     ui.set_width(room);
@@ -576,89 +601,13 @@ fn row(
                     state.renaming = None;
                 }
 
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if glyph(ui, true, "🗑", &t("dict-delete")) {
-                        state.deleting = Some((id.to_string(), r.name().to_string()));
-                    }
-                    if glyph(ui, true, "✎", &t("dict-rename")) {
-                        state.renaming = match &state.renaming {
-                            Some(rename) if rename.id == id => None,
-                            _ => Some(Rename {
-                                id: id.to_string(),
-                                text: r.display_name.clone().unwrap_or_default(),
-                                focus: true,
-                                focused: false,
-                            }),
-                        };
-                    }
-                    // the user's CSS, for the glossaries of term dictionaries (DIC-035)
-                    if r.kinds.terms {
-                        let open = state.css.get(id).is_some_and(|e| e.open);
-                        if css_toggle(ui, open, &t("dict-css")) {
-                            let editor =
-                                state
-                                    .css
-                                    .entry(id.to_string())
-                                    .or_insert_with(|| CssEditor {
-                                        text: r.user_css.clone(),
-                                        open: false,
-                                        report: Report::default(),
-                                        checked: None,
-                                    });
-                            editor.open = !editor.open;
-                        }
-                    } else {
-                        ui.add_space(CSS_BUTTON + ui.spacing().item_spacing.x);
-                    }
-                    if glyph(ui, down, "▼", &t("dict-move-down")) {
-                        out.push(Command::DictMove(id.to_string(), 1));
-                    }
-                    if glyph(ui, up, "▲", &t("dict-move-up")) {
-                        out.push(Command::DictMove(id.to_string(), -1));
-                    }
-                    // the popup block state, for term dictionaries (DIC-034)
-                    if r.kinds.terms {
-                        let options = [
-                            (
-                                Collapse::Automatic,
-                                "automatic",
-                                t("dict-collapse-automatic"),
-                            ),
-                            (Collapse::Expanded, "expanded", t("dict-collapse-expanded")),
-                            (
-                                Collapse::Collapsed,
-                                "collapsed",
-                                t("dict-collapse-collapsed"),
-                            ),
-                        ];
-                        let current = options
-                            .iter()
-                            .find(|(c, _, _)| *c == r.collapse)
-                            .map(|(_, _, label)| label.clone())
-                            .unwrap_or_default();
-                        let combo = ComboBox::from_id_salt(("dict-collapse", id))
-                            .width(MENU)
-                            .selected_text(current)
-                            .show_ui(ui, |ui| {
-                                for (c, key, label) in &options {
-                                    if ui.selectable_label(*c == r.collapse, label).clicked() {
-                                        out.push(Command::DictSetCollapse(
-                                            id.to_string(),
-                                            (*key).to_string(),
-                                        ));
-                                    }
-                                }
-                            });
-                        let name = t("dict-collapse");
-                        combo.response.clone().on_hover_text(&name);
-                        combo
-                            .response
-                            .widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, &name));
-                    } else {
-                        ui.add_space(MENU + ui.spacing().item_spacing.x);
-                    }
-                });
+                if !narrow {
+                    row_buttons(ui, tr, m, place, state, out);
+                }
             });
+            if narrow {
+                ui.horizontal(|ui| row_buttons(ui, tr, m, place, state, out));
+            }
             if r.kinds.terms
                 && let Some(editor) = state.css.get_mut(id).filter(|e| e.open)
             {
@@ -667,6 +616,98 @@ fn row(
         })
         .response
         .rect
+}
+
+/// The buttons of a dictionary's row, from its right edge.
+fn row_buttons(
+    ui: &mut Ui,
+    tr: &Translate<'_>,
+    m: &Member<'_>,
+    place: Place,
+    state: &mut State,
+    out: &mut Vec<Command>,
+) {
+    let t = |key: &str| tr(key, &[]);
+    let (id, r) = (m.id, m.record);
+    let (up, down) = (place.up, place.down);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if glyph(ui, true, "🗑", &t("dict-delete")) {
+            state.deleting = Some((id.to_string(), r.name().to_string()));
+        }
+        if glyph(ui, true, "✎", &t("dict-rename")) {
+            state.renaming = match &state.renaming {
+                Some(rename) if rename.id == id => None,
+                _ => Some(Rename {
+                    id: id.to_string(),
+                    text: r.display_name.clone().unwrap_or_default(),
+                    focus: true,
+                    focused: false,
+                }),
+            };
+        }
+        // the user's CSS, for the glossaries of term dictionaries (DIC-035)
+        if r.kinds.terms {
+            let open = state.css.get(id).is_some_and(|e| e.open);
+            if css_toggle(ui, open, &t("dict-css")) {
+                let editor = state
+                    .css
+                    .entry(id.to_string())
+                    .or_insert_with(|| CssEditor {
+                        text: r.user_css.clone(),
+                        open: false,
+                        report: Report::default(),
+                        checked: None,
+                    });
+                editor.open = !editor.open;
+            }
+        } else {
+            ui.add_space(CSS_BUTTON + ui.spacing().item_spacing.x);
+        }
+        if glyph(ui, down, "▼", &t("dict-move-down")) {
+            out.push(Command::DictMove(id.to_string(), 1));
+        }
+        if glyph(ui, up, "▲", &t("dict-move-up")) {
+            out.push(Command::DictMove(id.to_string(), -1));
+        }
+        // the popup block state, for term dictionaries (DIC-034)
+        if r.kinds.terms {
+            let options = [
+                (
+                    Collapse::Automatic,
+                    "automatic",
+                    t("dict-collapse-automatic"),
+                ),
+                (Collapse::Expanded, "expanded", t("dict-collapse-expanded")),
+                (
+                    Collapse::Collapsed,
+                    "collapsed",
+                    t("dict-collapse-collapsed"),
+                ),
+            ];
+            let current = options
+                .iter()
+                .find(|(c, _, _)| *c == r.collapse)
+                .map(|(_, _, label)| label.clone())
+                .unwrap_or_default();
+            let combo = ComboBox::from_id_salt(("dict-collapse", id))
+                .width(MENU)
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    for (c, key, label) in &options {
+                        if ui.selectable_label(*c == r.collapse, label).clicked() {
+                            out.push(Command::DictSetCollapse(id.to_string(), (*key).to_string()));
+                        }
+                    }
+                });
+            let name = t("dict-collapse");
+            combo.response.clone().on_hover_text(&name);
+            combo
+                .response
+                .widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, &name));
+        } else {
+            ui.add_space(MENU + ui.spacing().item_spacing.x);
+        }
+    });
 }
 
 /// The width of the button that unfolds the CSS editor.

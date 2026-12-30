@@ -5944,6 +5944,14 @@ impl Session {
         }
     }
 
+    /// Out of sight (Android, PORT-006): the video waits, its position saved.
+    pub fn backgrounded(&mut self) {
+        if self.view.loaded && !self.view.paused {
+            let _ = self.services.player.set_pause(true);
+        }
+        self.flush_position();
+    }
+
     /// Exit or file change: write the last position and the per-file settings.
     pub fn flush_position(&mut self) {
         if let Some(save) = self.study.finish() {

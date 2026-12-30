@@ -354,14 +354,26 @@ pub(crate) fn nav_item_sized(
 
 /// An item of a compact navigation rail (SET-010): the icon on a pill, on
 /// the accent's tonal fill when chosen, the name small under it; whether it
-/// was clicked.
-pub(crate) fn rail_item(ui: &mut egui::Ui, icon: Icon, text: &str, chosen: bool) -> bool {
+/// was clicked. `short`: the icon alone, for a low window.
+pub(crate) fn rail_item(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    text: &str,
+    chosen: bool,
+    short: bool,
+) -> bool {
     use super::{palette, theme};
     let p = palette::current();
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 60.0), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(width, if short { 34.0 } else { 60.0 }),
+        egui::Sense::click(),
+    );
     let pill = Rect::from_center_size(
-        egui::pos2(rect.center().x, rect.top() + 20.0),
+        egui::pos2(
+            rect.center().x,
+            rect.top() + if short { 17.0 } else { 20.0 },
+        ),
         vec2(56.0, 32.0),
     );
     let fill = if chosen {
@@ -389,20 +401,22 @@ pub(crate) fn rail_item(ui: &mut egui::Ui, icon: Icon, text: &str, chosen: bool)
         icon,
         ink,
     );
-    let family = if chosen {
-        theme::bold()
-    } else {
-        egui::FontFamily::Proportional
-    };
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        text.to_string(),
-        egui::FontId::new(12.0, family),
-        ink,
-    );
-    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width());
-    let galley = ui.painter().layout_job(job);
-    let at = egui::pos2(rect.center().x - galley.size().x / 2.0, pill.bottom() + 3.0);
-    ui.painter().galley(at, galley, ink);
+    if !short {
+        let family = if chosen {
+            theme::bold()
+        } else {
+            egui::FontFamily::Proportional
+        };
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            text.to_string(),
+            egui::FontId::new(12.0, family),
+            ink,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width());
+        let galley = ui.painter().layout_job(job);
+        let at = egui::pos2(rect.center().x - galley.size().x / 2.0, pill.bottom() + 3.0);
+        ui.painter().galley(at, galley, ink);
+    }
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, text));
     response.on_hover_text(text).clicked()
 }

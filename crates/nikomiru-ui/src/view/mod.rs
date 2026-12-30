@@ -19,7 +19,8 @@ mod books_page;
 mod chrome;
 mod cloze;
 mod condense;
-mod dict_page;
+pub(crate) mod dict_page;
+pub(crate) mod edit_bar;
 pub(crate) mod file_chooser;
 mod hooker_page;
 pub(crate) mod icons;
@@ -448,6 +449,8 @@ pub(crate) struct View {
     hooker_closing: bool,
     /// Esc, or a file opened: the book, then the Books page, close.
     books_closing: bool,
+    /// The Books page closes whatever it shows: a video opened.
+    books_leaving: bool,
     pub hooker: hooker_page::State,
     /// The part of the window to read after this frame (PLY-015), in pixels.
     pub capture: Option<(egui::Pos2, egui::Vec2)>,
@@ -486,6 +489,9 @@ pub(crate) struct View {
     /// The window is fullscreen, as of the last frame.
     pub fullscreen: bool,
     fullscreen_request: Option<bool>,
+    /// The full screen asked for in the last frame, where winit has none
+    /// (Android, PORT-006).
+    pub fullscreen_asked: Option<bool>,
     /// A file dialog the app must open.
     pub dialog: Option<Dialog>,
     toast_pending: Option<String>,
@@ -645,7 +651,6 @@ impl View {
     }
 
     /// Whether a tab of the settings is shown.
-    #[cfg_attr(not(feature = "test-harness"), allow(dead_code))]
     pub fn settings_open(&self) -> bool {
         self.player_page_open
             || self.anki_page_open
@@ -771,7 +776,10 @@ impl View {
             self.hooker_closing = self.hooker_page_open;
             // ABK-003: an audiobook is its text
             self.sub_list_open |= s.audio_only();
+            // the list of books too, not only the book
             self.books_closing = self.books_page_open;
+            self.books_leaving = self.books_page_open;
+            self.books.from_library = None;
         }
         let ctx = ui.ctx().clone();
         let mut out = Vec::new();
@@ -847,7 +855,8 @@ impl View {
             self.close_hooker_page(&mut out);
         }
         if std::mem::take(&mut self.books_closing) {
-            if s.books_page.open.is_some() {
+            let leaving = std::mem::take(&mut self.books_leaving);
+            if s.books_page.open.is_some() && !leaving {
                 out.push(Command::BookClose);
             } else {
                 self.close_books_page(&mut out);
@@ -1040,6 +1049,7 @@ impl View {
         self.zoom = ctx.zoom_factor();
         self.fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
         if let Some(on) = self.fullscreen_request.take() {
+            self.fullscreen_asked = Some(on);
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(on));
         }
         let app = s.translator().tr("app-title", &[]);

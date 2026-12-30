@@ -50,11 +50,11 @@ pub fn detect(
         return Err("setup-tool-missing".into());
     }
     let platform = nikomiru_online::setup::tools::platform();
-    let artifact = tool
-        .artifacts
-        .iter()
-        .find(|a| a.platform == platform)
-        .ok_or("setup-tool-unsupported")?;
+    let Some(artifact) = tool.artifacts.iter().find(|a| a.platform == platform) else {
+        // none to download for this system, but the app's package may have it
+        // (Android, PORT-006): it is in `PATH` then
+        return bundled(tool, cancel).ok_or_else(|| "setup-tool-unsupported".into());
+    };
     let setting = match tool.id.as_str() {
         "ffmpeg" => &settings.ffmpeg,
         "yt-dlp" => &settings.yt_dlp,
@@ -102,6 +102,20 @@ pub fn detect(
         }
     }
     Err("setup-tool-missing".into())
+}
+
+/// The tool from `PATH`, where there is none to download.
+fn bundled(tool: &Tool, cancel: &Cancel) -> Option<PathBuf> {
+    // the names are those of the other systems of its kind
+    let program = &tool
+        .artifacts
+        .iter()
+        .find(|a| a.platform.starts_with("linux"))?
+        .programs[0];
+    let name = Path::new(program).file_name()?;
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|folder| folder.join(name))
+        .find(|p| p.is_file() && validate(&tool.id, p, cancel).is_ok())
 }
 
 fn validate(id: &str, program: &Path, cancel: &Cancel) -> Result<(), String> {

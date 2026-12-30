@@ -1447,6 +1447,90 @@ fn vertical_reader(
     }
 }
 
+/// The reader's tools: the notebook, the search, the annotations and the
+/// reading mode.
+fn reader_tools(ui: &mut Ui, s: &Scene<'_>, open: &OpenBook, out: &mut Vec<Command>) {
+    if ui.button(tr(s, "phrases-title")).clicked() {
+        out.push(Command::PhrasesOpen);
+    }
+    if ui.button(tr(s, "search-title")).clicked() {
+        out.push(Command::ReaderToolsOpen(crate::reader_tools::Tab::Search));
+    }
+    if !open.book.manga {
+        use nikomiru_library::annotations::Kind;
+        if ui.button(tr(s, "annotations-title")).clicked() {
+            out.push(Command::ReaderToolsOpen(
+                crate::reader_tools::Tab::Annotations,
+            ));
+        }
+        for kind in [Kind::Bookmark, Kind::Highlight, Kind::Note] {
+            if ui
+                .button(tr(s, super::reader_tools::new_label(kind)))
+                .clicked()
+            {
+                out.push(Command::AnnotationNew(kind));
+            }
+        }
+        if !s.vertical {
+            ui.separator();
+            ui.label(tr(s, "books-mode"));
+            for (mode, label) in [
+                ("scroll", "books-mode-scroll"),
+                ("pages", "books-mode-pages"),
+                ("sentence", "books-mode-sentence"),
+            ] {
+                let chosen = s.mode == mode;
+                let button = ui.selectable_label(chosen, tr(s, label));
+                if button.clicked() && !chosen {
+                    out.push(Command::BookMode(mode.into()));
+                }
+            }
+        }
+    }
+}
+
+/// How the open book is shown: a manga's pages and text, or a book's writing
+/// and its audiobook.
+fn reader_toggles(ui: &mut Ui, s: &Scene<'_>, manga: bool, out: &mut Vec<Command>) {
+    if manga
+        && ui
+            .selectable_label(s.double, tr(s, "manga-double"))
+            .clicked()
+    {
+        out.push(Command::MangaDouble(!s.double));
+    }
+    if manga
+        && ui
+            .selectable_label(s.manga_text, tr(s, "manga-text"))
+            .clicked()
+    {
+        out.push(Command::MangaText(!s.manga_text));
+    }
+    if !manga
+        && ui
+            .selectable_label(s.vertical, tr(s, "books-vertical"))
+            .clicked()
+    {
+        out.push(Command::BookWriting(!s.vertical));
+    }
+    // ABK-005
+    if !manga {
+        let along = s.page.along.is_some();
+        if along && ui.button(tr(s, "books-listen")).clicked() {
+            out.push(Command::BookListen);
+        }
+        let toggle = ui
+            .add_enabled(
+                along || s.can_read_along,
+                egui::Button::selectable(along, tr(s, "books-along")),
+            )
+            .on_disabled_hover_text(tr(s, "books-along-hint"));
+        if toggle.clicked() {
+            out.push(Command::BookAlong(!along));
+        }
+    }
+}
+
 fn reader(
     ui: &mut Ui,
     s: &Scene<'_>,
@@ -1466,45 +1550,12 @@ fn reader(
         state.book.clone_from(&open.uid);
         state.textures.clear();
     }
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(tr(s, "phrases-title")).clicked() {
-            out.push(Command::PhrasesOpen);
-        }
-        if ui.button(tr(s, "search-title")).clicked() {
-            out.push(Command::ReaderToolsOpen(crate::reader_tools::Tab::Search));
-        }
-        if !open.book.manga {
-            use nikomiru_library::annotations::Kind;
-            if ui.button(tr(s, "annotations-title")).clicked() {
-                out.push(Command::ReaderToolsOpen(
-                    crate::reader_tools::Tab::Annotations,
-                ));
-            }
-            for kind in [Kind::Bookmark, Kind::Highlight, Kind::Note] {
-                if ui
-                    .button(tr(s, super::reader_tools::new_label(kind)))
-                    .clicked()
-                {
-                    out.push(Command::AnnotationNew(kind));
-                }
-            }
-            if !s.vertical {
-                ui.separator();
-                ui.label(tr(s, "books-mode"));
-                for (mode, label) in [
-                    ("scroll", "books-mode-scroll"),
-                    ("pages", "books-mode-pages"),
-                    ("sentence", "books-mode-sentence"),
-                ] {
-                    let chosen = s.mode == mode;
-                    let button = ui.selectable_label(chosen, tr(s, label));
-                    if button.clicked() && !chosen {
-                        out.push(Command::BookMode(mode.into()));
-                    }
-                }
-            }
-        }
-    });
+    // PORT-006: on a phone the tools are in one menu, and the page has room
+    let content = ui.ctx().content_rect();
+    let narrow = content.width() < 700.0 || content.height() < 520.0;
+    if !narrow {
+        ui.horizontal_wrapped(|ui| reader_tools(ui, s, open, out));
+    }
     let manga = open.book.manga;
     let (next, previous) = if manga {
         ("books-next-page", "books-previous-page")
@@ -1519,6 +1570,17 @@ fn reader(
         }
         // the page turns first, at the right: the title is cut before them
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if narrow {
+                let more = ui.menu_button(RichText::new("⋯").size(18.0), |ui| {
+                    reader_toggles(ui, s, manga, out);
+                    ui.separator();
+                    reader_tools(ui, s, open, out);
+                });
+                let name = tr(s, "player-more");
+                more.response.clone().on_hover_text(&name);
+                more.response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            }
             let last = open.book.chapters.len().saturating_sub(1);
             if ui
                 .add_enabled(open.chapter < last, Button::new(tr(s, next)))
@@ -1534,42 +1596,8 @@ fn reader(
             {
                 out.push(Command::BookChapter(open.chapter.saturating_sub(step)));
             }
-            if manga
-                && ui
-                    .selectable_label(s.double, tr(s, "manga-double"))
-                    .clicked()
-            {
-                out.push(Command::MangaDouble(!s.double));
-            }
-            if manga
-                && ui
-                    .selectable_label(s.manga_text, tr(s, "manga-text"))
-                    .clicked()
-            {
-                out.push(Command::MangaText(!s.manga_text));
-            }
-            if !manga
-                && ui
-                    .selectable_label(s.vertical, tr(s, "books-vertical"))
-                    .clicked()
-            {
-                out.push(Command::BookWriting(!s.vertical));
-            }
-            // ABK-005
-            if !manga {
-                let along = s.page.along.is_some();
-                if along && ui.button(tr(s, "books-listen")).clicked() {
-                    out.push(Command::BookListen);
-                }
-                let toggle = ui
-                    .add_enabled(
-                        along || s.can_read_along,
-                        egui::Button::selectable(along, tr(s, "books-along")),
-                    )
-                    .on_disabled_hover_text(tr(s, "books-along-hint"));
-                if toggle.clicked() {
-                    out.push(Command::BookAlong(!along));
-                }
+            if !narrow {
+                reader_toggles(ui, s, manga, out);
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.add(
@@ -2243,7 +2271,10 @@ fn list(
     ui.horizontal(|ui| {
         let label = ui.label(tr(s, "books-web"));
         let field = ui
-            .add(egui::TextEdit::singleline(&mut state.address).desired_width(420.0))
+            .add(
+                egui::TextEdit::singleline(&mut state.address)
+                    .desired_width((ui.available_width() - 110.0).clamp(120.0, 420.0)),
+            )
             .labelled_by(label.id);
         let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let open = ui.add_enabled(
@@ -2273,12 +2304,42 @@ fn list(
             };
             for i in indices {
                 let (uid, record) = &s.page.list[i];
+                let name = if record.author.is_empty() {
+                    record.title.clone()
+                } else {
+                    format!("{} — {}", record.title, record.author)
+                };
+                let remove = (s.tr)("books-remove", &[("title", record.title.clone())]);
+                // on a phone the title is cut before the buttons, not they
+                if ui.available_width() < 620.0 {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        let button = ui.button("🗑").on_hover_text(&remove);
+                        button.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, &remove)
+                        });
+                        if button.clicked() {
+                            out.push(Command::BookRemove(uid.clone()));
+                        }
+                        ui.label(
+                            RichText::new(format!("{} %", percent(record)))
+                                .color(palette::current().details),
+                        );
+                        ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
+                            if ui.add(Button::new(name).truncate()).clicked() {
+                                out.push(Command::BookChoose(uid.clone()));
+                            }
+                        });
+                    });
+                    if s.colours {
+                        ui.push_id(("book-score", uid), |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                whole_book_score(ui, s, uid, &record.title, state, out);
+                            });
+                        });
+                    }
+                    continue;
+                }
                 ui.horizontal(|ui| {
-                    let name = if record.author.is_empty() {
-                        record.title.clone()
-                    } else {
-                        format!("{} — {}", record.title, record.author)
-                    };
                     if ui.button(name).clicked() {
                         out.push(Command::BookChoose(uid.clone()));
                     }
@@ -2292,8 +2353,7 @@ fn list(
                         });
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let label = (s.tr)("books-remove", &[("title", record.title.clone())]);
-                        if ui.button(label).clicked() {
+                        if ui.button(remove).clicked() {
                             out.push(Command::BookRemove(uid.clone()));
                         }
                     });
@@ -2398,6 +2458,7 @@ pub(crate) fn draw(
         .constrain(false)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
+            super::dict_page::fill_window(ui, palette::current().page);
             Frame::new()
                 .fill(palette::current().page)
                 .inner_margin(Margin::same(24))
@@ -3017,6 +3078,34 @@ mod tests {
             _ => None,
         });
         assert_eq!(clicked, Some((0, 3)), "む, the second character");
+    }
+
+    // T-PORT-009: on a phone the header is one row, its tools in a menu
+    #[test]
+    fn a_narrow_reader_keeps_its_tools_in_a_menu() {
+        let page = BooksPage {
+            open: Some(open()),
+            ..BooksPage::default()
+        };
+        let mut h = harness(page);
+        h.set_size(vec2(512.0, 960.0));
+        h.run_steps(3);
+        assert!(h.query_by_label("phrases-title").is_none());
+        let back = h.get_by_label("books-back").rect();
+        let next = h.get_by_label("books-next").rect();
+        assert!((back.center().y - next.center().y).abs() < 6.0);
+        assert!(next.right() <= 512.0 && back.right() < next.left());
+        h.get_by_label("player-more").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("phrases-title").is_some());
+        h.get_by_label("books-vertical").click();
+        h.run_steps(3);
+        assert!(
+            h.state()
+                .out
+                .iter()
+                .any(|c| matches!(c, Command::BookWriting(true)))
+        );
     }
 
     // T-BOK-009

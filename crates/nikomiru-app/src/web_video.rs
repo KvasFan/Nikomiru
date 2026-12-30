@@ -187,6 +187,15 @@ pub fn job(program: &Path, r: &Request) -> Job {
         job.args.push("--js-runtimes".into());
         job.args.push(format!("deno:{}", path.display()).into());
     }
+    // Deno has no Android build: QuickJS comes with the app (PORT-006)
+    #[cfg(target_os = "android")]
+    {
+        job.args.push("--js-runtimes".into());
+        job.args.push("quickjs".into());
+        job.args.push("--cache-dir".into());
+        job.args
+            .push(r.folder.with_file_name("yt-dlp-cache").into_os_string());
+    }
     job.args.push("--".into());
     job.args.push(r.page.clone().into());
     job.timeout = Duration::from_secs(120);

@@ -103,7 +103,8 @@ fn item(
     installed: bool,
     out: &mut Vec<Command>,
 ) {
-    ui.horizontal(|ui| {
+    // on a narrow screen the details go to the next line
+    ui.horizontal_wrapped(|ui| {
         let mut on = s.page.ticked.contains(id) && !installed;
         let enabled = !installed && !s.page.running;
         if ui
@@ -156,8 +157,14 @@ fn audio(ui: &mut Ui, s: &Scene<'_>, out: &mut Vec<Command>) {
 fn tools(ui: &mut Ui, s: &Scene<'_>, out: &mut Vec<Command>) {
     let tr = |key: &str| (s.tr)(key, &[]);
     section(ui, &tr("setup-tools"));
-    note(ui, &tr("setup-tools-hint"));
-    note(ui, &tr("setup-runtime-ready"));
+    // Android runs only the programs of the app's own package (PORT-006)
+    let android = cfg!(target_os = "android");
+    if android {
+        note(ui, &tr("setup-tools-hint-android"));
+    } else {
+        note(ui, &tr("setup-tools-hint"));
+        note(ui, &tr("setup-runtime-ready"));
+    }
     if ui
         .add_enabled(!s.page.running, Button::new(tr("setup-tools-refresh")))
         .clicked()
@@ -168,9 +175,15 @@ fn tools(ui: &mut Ui, s: &Scene<'_>, out: &mut Vec<Command>) {
     let platform = nikomiru_online::setup::tools::platform();
     for tool in &s.page.tools {
         let artifact = tool.artifacts.iter().find(|a| a.platform == platform);
+        // yt-dlp has another JavaScript engine in the app (PORT-006)
+        if android && tool.id == "deno" {
+            continue;
+        }
         let supported = artifact.is_some()
-            || (tool.system_package && s.page.inventory.get(&tool.id).is_some_and(|s| s.supported));
-        if tool.system_package {
+            || (tool.system_package
+                && !android
+                && s.page.inventory.get(&tool.id).is_some_and(|s| s.supported));
+        if tool.system_package && !android {
             note(ui, &tr("setup-tool-system-package-hint"));
         }
         let required = plan.tools.contains(&tool.id) && !s.page.ticked.contains(&tool.id);
@@ -201,7 +214,12 @@ fn tools(ui: &mut Ui, s: &Scene<'_>, out: &mut Vec<Command>) {
                     tool.license,
                     tr("setup-tool-system-package")
                 ));
-            } else {
+            } else if s
+                .page
+                .inventory
+                .get(&tool.id)
+                .is_none_or(|r| r.path.is_none())
+            {
                 ui.label(tr("setup-tool-unsupported"));
             }
             if required {
@@ -347,7 +365,14 @@ fn cards(ui: &mut Ui, s: &Scene<'_>, out: &mut Vec<Command>) {
         }
         None => {
             ui.label(RichText::new(tr("setup-anki-away")).color(colors.bad));
-            note(ui, &tr("setup-anki-steps"));
+            note(
+                ui,
+                &tr(if cfg!(target_os = "android") {
+                    "setup-ankidroid-steps"
+                } else {
+                    "setup-anki-steps"
+                }),
+            );
             ui.horizontal(|ui| {
                 if ui.button(tr("setup-anki-retry")).clicked() {
                     out.push(Command::AnkiTest(s.anki.clone()));
@@ -379,6 +404,7 @@ pub(crate) fn draw(ctx: &egui::Context, s: &Scene<'_>, out: &mut Vec<Command>) {
         .constrain(false)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
+            super::dict_page::fill_window(ui, palette::current().page);
             Frame::new()
                 .fill(palette::current().page)
                 .inner_margin(Margin::same(24))
@@ -400,7 +426,7 @@ pub(crate) fn draw(ctx: &egui::Context, s: &Scene<'_>, out: &mut Vec<Command>) {
                         .id_salt("setup-scroll")
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            ui.set_max_width(820.0);
+                            ui.set_max_width(ui.available_width().min(820.0));
                             dictionaries(ui, s, out);
                             audio(ui, s, out);
                             tools(ui, s, out);
@@ -427,8 +453,12 @@ mod tests {
     }
 
     fn harness(test: Test) -> Harness<'static, Test> {
+        harness_sized(test, vec2(1100.0, 1400.0))
+    }
+
+    fn harness_sized(test: Test, size: egui::Vec2) -> Harness<'static, Test> {
         Harness::builder()
-            .with_size(vec2(1100.0, 1400.0))
+            .with_size(size)
             .allow_missing_glyphs()
             .build_ui_state(
                 |ui, t: &mut Test| {
@@ -487,6 +517,23 @@ mod tests {
             click(&mut h, "setup-close").as_slice(),
             [Command::SetupClose]
         ));
+    }
+
+    // T-PORT-009: on an upright phone nothing goes past the right edge.
+    #[test]
+    fn a_narrow_window_cuts_nothing_off() {
+        let mut h = harness_sized(test(), vec2(560.0, 3000.0));
+        h.run();
+        for name in [
+            "setup-dictionaries-hint",
+            "KANJIDIC",
+            "setup-tools-hint",
+            "FFmpeg + ffprobe",
+            "setup-anki-steps",
+        ] {
+            let rect = h.get_by_label(name).rect();
+            assert!(rect.right() <= 560.0, "{name}: {rect:?}");
+        }
     }
 
     // T-INS-007: tools are explicit opt-ins, with platform metadata and an offline refresh.

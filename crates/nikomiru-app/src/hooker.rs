@@ -4,14 +4,17 @@
 //! the Texthooker page is open, connected to the hooker's WebSocket, trying
 //! again when it is not there, and reading the clipboard if asked.
 
+#[cfg(not(target_os = "android"))]
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+#[cfg(not(target_os = "android"))]
 use nikomiru_core::Cancel;
 use nikomiru_core::config::HookerConfig;
+#[cfg(not(target_os = "android"))]
 use nikomiru_media::process::{self, Job};
 use nikomiru_online::hooker::{Hook, checked_hook_url, clean, is_japanese};
 use nikomiru_ui::hooker::{HookerEvent, HookerService, Reports};
@@ -20,11 +23,30 @@ use nikomiru_ui::hooker::{HookerEvent, HookerService, Reports};
 const RETRY: Duration = Duration::from_secs(3);
 /// How often the clipboard is read.
 const CLIPBOARD_POLL: Duration = Duration::from_secs(1);
+#[cfg(not(target_os = "android"))]
 /// How long a program that reads it may take.
 const CLIPBOARD_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long a pause is when nothing is connected.
 const IDLE: Duration = Duration::from_millis(250);
 
+/// Reads the clipboard once; `None` when there is no way to here.
+#[cfg(not(target_os = "android"))]
+fn clipboard_reader() -> Option<impl Fn() -> Option<String>> {
+    let (program, args) = clipboard_program()?;
+    Some(move || {
+        let mut job = Job::new(program, args);
+        job.timeout = CLIPBOARD_TIMEOUT;
+        process::output(&job, &Cancel::new()).ok()
+    })
+}
+
+/// The same on Android, which gives it only to the app in front (PORT-006).
+#[cfg(target_os = "android")]
+fn clipboard_reader() -> Option<impl Fn() -> Option<String>> {
+    Some(crate::platform::android::activity::clipboard)
+}
+
+#[cfg(not(target_os = "android"))]
 /// The program that reads the clipboard here, and its arguments (HOK-003).
 fn clipboard_program() -> Option<(&'static str, &'static [&'static str])> {
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
@@ -89,11 +111,11 @@ fn read(config: &HookerConfig, reports: &Reports, stop: &AtomicBool) {
         tracing::info!("hooker: {e}");
     }
     let clipboard = if config.clipboard {
-        let program = clipboard_program();
-        if program.is_none() {
+        let reader = clipboard_reader();
+        if reader.is_none() {
             reports(HookerEvent::NoClipboard);
         }
-        program
+        reader
     } else {
         None
     };
@@ -124,14 +146,12 @@ fn read(config: &HookerConfig, reports: &Reports, stop: &AtomicBool) {
             }
             std::thread::sleep(IDLE);
         }
-        if let Some((program, args)) = clipboard
+        if let Some(read) = &clipboard
             && last_read.is_none_or(|t| t.elapsed() >= CLIPBOARD_POLL)
         {
             last_read = Some(Instant::now());
-            let mut job = Job::new(program, args);
-            job.timeout = CLIPBOARD_TIMEOUT;
             // what it holds goes nowhere but the page, and only if Japanese
-            if let Ok(text) = process::output(&job, &Cancel::new())
+            if let Some(text) = read()
                 && last_text.as_ref() != Some(&text)
             {
                 if is_japanese(&text)

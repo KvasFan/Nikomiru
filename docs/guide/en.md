@@ -417,7 +417,11 @@ From 2.180.0 the release has `nikomiru-<version>-android.apk` for Android 9 and 
 - The first time you add a folder or open a file, Android's settings open on **All files access**: allow it for Nikomiru and go back. Nikomiru then shows its own chooser of the phone's storage (for example `/storage/emulated/0/Movies`).
 - The pages are the desktop's. Upright, they are drawn smaller to fit; the player's bar keeps play, the time and the subtitles, and **⋯** holds the volume, the speed, the tracks, the chapters and the settings. The settings fill the screen, with their tabs in the list at the top left.
 - **Cards go to AnkiDroid** (from 2.181.0): install AnkiDroid and open it once, then in Settings → Anki the address is `ankidroid://` (already there unless you changed it). The first time Nikomiru talks to AnkiDroid, Android asks whether it may use AnkiDroid's collection: allow it, then press **Test the connection** or **Create Lapis deck** again. Cards keep their sentence audio and picture; AnkiDroid names the media files itself.
-- FFmpeg comes with the APK (from 2.181.0): embedded subtitles, thumbnails and card media work as on the desktop.
+- FFmpeg comes with the APK (from 2.181.0): embedded subtitles, thumbnails and card media work as on the desktop. So do, after 2.182.1, yt-dlp, whisper.cpp and `pdftotext`: web videos, subtitles from speech (after downloading the speech model in the setup assistant) and PDF books need nothing else installed. A new yt-dlp comes with a new APK.
+- **From other apps**: use "Open with" on a video, a book, a comic, a PDF or a subtitle, or "Share" on a web video's page, and choose Nikomiru.
+- **Text fields**: a tap opens the keyboard, with **Paste**, **Copy**, **Cut** and **Select all** over it. **Back** closes one thing at a time.
+- **Full screen** is in the player's **⋯** menu: it hides the system's bars and turns a phone on its side; Back leaves it.
+- **Shadowing** asks for the microphone the first time: allow it, then record again.
 - With **Keep them in the system keyring** (Settings → General), keys are sealed by the Android Keystore (from 2.181.0).
 - To report a problem with a detailed log, create an empty file `debug-log` in Nikomiru's app folder (with `adb shell run-as io.github.kvasfan.nikomiru touch files/debug-log` on a debug build) and read `adb logcat`.
 

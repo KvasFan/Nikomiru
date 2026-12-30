@@ -9,11 +9,13 @@
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use egui::epaint::text::{FontData, FontInsert, FontPriority, FontProvider, InsertFontFamily};
+use egui::epaint::text::{
+    FallbackRequest, FontData, FontInsert, FontPriority, FontProvider, InsertFontFamily,
+};
 use egui::{FontFamily, FontId, TextStyle};
 use fontique::{
     Attributes, Collection, CollectionOptions, FallbackKey, FontWeight, GenericFamily, Language,
-    QueryFamily, QueryFont, QueryStatus, Script, SourceCache, SourceCacheOptions,
+    QueryFamily, QueryFont, QueryStatus, Script, SourceCache, SourceCacheOptions, Synthesis,
 };
 
 const BOLD: &str = "bold";
@@ -369,7 +371,40 @@ impl FontProvider for SystemFonts {
         }
         fonts
     }
+
+    /// Android keeps its symbols (✕, ▾, ↻…) in fonts of their own that the
+    /// provider after this one never asks: they are the fallback of a script
+    /// (`Zsym`), and it looks for symbols in the generic families only
+    /// (PORT-006).
+    fn font_for(&self, request: &FallbackRequest<'_>) -> Option<FontInsert> {
+        if !cfg!(target_os = "android") {
+            return None;
+        }
+        let symbol = request.cluster.chars().next()?;
+        self.with_collection(|collection, cache| {
+            let family = collection.family_by_name(ANDROID_SYMBOLS)?;
+            // more fonts share the name, each with symbols of its own
+            let font = family.fonts().iter().enumerate().find_map(|(at, font)| {
+                let blob = font.load(Some(cache))?;
+                let glyph = font
+                    .charmap_index()
+                    .charmap(blob.as_ref())?
+                    .map(u32::from(symbol))?;
+                (glyph != 0).then(|| QueryFont {
+                    family: (family.id(), at),
+                    index: font.index(),
+                    synthesis: Synthesis::default(),
+                    charmap_index: font.charmap_index(),
+                    blob,
+                })
+            })?;
+            Some(insert(collection, font, request.family))
+        })
+    }
 }
+
+/// The family of Android's symbol fonts.
+const ANDROID_SYMBOLS: &str = "Noto Sans Symbols";
 
 /// A font of the collection as egui installs it, for `family`.
 fn insert(collection: &mut Collection, font: QueryFont, family: &FontFamily) -> FontInsert {

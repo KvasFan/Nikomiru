@@ -66,7 +66,8 @@ pub mod words;
 
 pub use session::Services;
 pub use shortcuts::Modifiers;
-pub use ui::{Inbound, Key, Ui, Waker, Wheel, is_web_address};
+pub use ui::{Back, Inbound, Key, Ui, Waker, Wheel, is_web_address};
+pub use view::edit_bar::{Buttons, Edit, button_at, press};
 pub use view::{Dialog, FileDialog};
 
 /// Bounded plain SRT export of complete current subtitles.

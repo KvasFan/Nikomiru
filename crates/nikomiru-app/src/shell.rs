@@ -36,6 +36,9 @@ pub enum UserEvent {
     Video,
     /// egui asks for a frame after this delay.
     Repaint(Duration),
+    /// What the activity says (Android, PORT-006).
+    #[cfg(target_os = "android")]
+    Activity(crate::platform::android::activity::Event),
     /// A request of an assistive technology (AccessKit, NFR-A11Y-01).
     AccessKit(accesskit_winit::Event),
 }
@@ -92,9 +95,20 @@ fn evdev_code(key: &winit::keyboard::PhysicalKey) -> Option<u32> {
 /// keyboard, a remote and the back button (as Escape).
 #[cfg(target_os = "android")]
 fn evdev_code(key: &winit::keyboard::PhysicalKey) -> Option<u32> {
-    use winit::keyboard::{KeyCode as K, PhysicalKey};
-    let PhysicalKey::Code(code) = key else {
-        return None;
+    use winit::keyboard::{KeyCode as K, NativeKeyCode, PhysicalKey};
+    let code = match key {
+        PhysicalKey::Code(code) => code,
+        // keys winit has no name for, by Android's own codes: back, the
+        // centre of a remote, a headset's button, play and pause
+        PhysicalKey::Unidentified(NativeKeyCode::Android(code)) => {
+            return match code {
+                4 => Some(1),
+                23 => Some(28),
+                79 | 126 | 127 => Some(164),
+                _ => None,
+            };
+        }
+        PhysicalKey::Unidentified(_) => return None,
     };
     let letters = [
         (K::KeyQ, 16),
@@ -134,7 +148,6 @@ fn evdev_code(key: &winit::keyboard::PhysicalKey) -> Option<u32> {
         (K::Digit9, 10),
         (K::Digit0, 11),
         (K::Escape, 1),
-        (K::BrowserBack, 1),
         (K::Minus, 12),
         (K::Equal, 13),
         (K::Backspace, 14),
@@ -194,6 +207,9 @@ pub struct Shell<'a> {
     repaint_at: Option<Instant>,
     /// A file of the current drop was taken (LIB-001: only the first counts).
     dropped: bool,
+    /// What the activity was asked for (Android).
+    #[cfg(target_os = "android")]
+    touch: crate::platform::android::touch::Touch,
     /// The exit code: 1 when the window could not be created.
     pub code: u8,
 }
@@ -236,6 +252,8 @@ impl<'a> Shell<'a> {
             next_tick: Instant::now(),
             repaint_at: None,
             dropped: false,
+            #[cfg(target_os = "android")]
+            touch: Default::default(),
             code: 0,
         }
     }
@@ -329,29 +347,17 @@ impl<'a> Shell<'a> {
             .entry(egui::ViewportId::ROOT)
             .or_default();
         egui_winit::update_viewport_info(info, &ctx, &gl.window, false);
-        // a phone held upright (Android, D-16): the pages are laid out for at
-        // least NARROWEST points across, drawn smaller rather than cut off
         #[cfg(target_os = "android")]
-        {
-            const NARROWEST: f32 = 560.0;
-            let across = gl.window.inner_size().width as f32 / gl.window.scale_factor() as f32;
-            let zoom = (across / NARROWEST).min(1.0);
-            if (ctx.zoom_factor() - zoom).abs() > 0.01 {
-                ctx.set_zoom_factor(zoom);
-            }
-            // the system bars over the window: egui keeps the pages out of them
-            if let Some(insets) =
-                crate::platform::android::safe_area(gl.window.inner_size(), ctx.pixels_per_point())
-            {
-                egui.egui_winit.egui_input_mut().safe_area_insets = Some(insets);
-            }
-        }
+        self.touch.before(egui, ui, &gl.window);
         // keys of the test harness that the window would have given egui
         egui.egui_winit
             .egui_input_mut()
             .events
             .extend(ui.take_injected());
+        #[cfg(not(target_os = "android"))]
         egui.run(&gl.window, |root| ui.frame(root));
+        #[cfg(target_os = "android")]
+        self.touch.run(egui, ui, &gl.window);
         if let Some(dialog) = ui.take_file_dialog() {
             // Android has no file dialog the app can reach: its own chooser, on
             // the shared storage, which needs "all files access" first (D-16)
@@ -458,6 +464,13 @@ impl ApplicationHandler<UserEvent> for Shell<'_> {
                     return;
                 }
             }
+            #[cfg(target_os = "android")]
+            WindowEvent::Touch(touch) => {
+                if self.touch.takes(&mut open.egui, touch) {
+                    open.gl.window.request_redraw();
+                    return;
+                }
+            }
             WindowEvent::Focused(false) => {
                 open.ui.focus_lost();
                 open.gl.window.request_redraw();
@@ -476,6 +489,30 @@ impl ApplicationHandler<UserEvent> for Shell<'_> {
                 ..
             } => {
                 if let Some(evdev) = evdev_code(&key.physical_key) {
+                    // back with nothing to go back to leaves the app (Android)
+                    #[cfg(target_os = "android")]
+                    if evdev == 1 && !open.egui.egui_ctx.egui_wants_keyboard_input() {
+                        use nikomiru_ui::Back;
+                        if key.state != ElementState::Pressed || key.repeat {
+                            return;
+                        }
+                        let ctx = &open.egui.egui_ctx;
+                        let back = if egui::Popup::is_any_open(ctx) {
+                            egui::Popup::close_all(ctx);
+                            Back::Taken
+                        } else {
+                            open.ui.back()
+                        };
+                        open.gl.window.request_redraw();
+                        match back {
+                            Back::Taken => return,
+                            Back::Leave => {
+                                crate::platform::android::activity::leave();
+                                return;
+                            }
+                            Back::AsEsc => {}
+                        }
+                    }
                     // KEY-004: single keys belong to a text field that has the keyboard
                     let text_focus = open.egui.egui_ctx.egui_wants_keyboard_input();
                     let taken = open.ui.key(
@@ -526,6 +563,29 @@ impl ApplicationHandler<UserEvent> for Shell<'_> {
                 None => self.pending.push(message),
             },
             UserEvent::Video => self.request_redraw(),
+            #[cfg(target_os = "android")]
+            UserEvent::Activity(event) => {
+                use crate::platform::android::activity::Event;
+                let message = match event {
+                    // a card's scene, or else a file or page as if dropped
+                    Event::Open(target) if target.starts_with("nikomiru:") => Inbound::Open(target),
+                    Event::Open(target) => Inbound::Dropped(PathBuf::from(target)),
+                    Event::Dark(dark) => Inbound::SystemTheme(Some(dark)),
+                    event => {
+                        if let Some(open) = &mut self.open {
+                            self.touch.typed(&mut open.egui, &event);
+                            open.gl.window.request_redraw();
+                        }
+                        return;
+                    }
+                };
+                if let (Inbound::Open(_) | Inbound::Dropped(_), Some(open)) =
+                    (&message, &mut self.open)
+                {
+                    open.ui.make_room();
+                }
+                self.user_event(event_loop, UserEvent::Inbound(message));
+            }
             UserEvent::Repaint(delay) => {
                 if delay.is_zero() {
                     self.request_redraw();
@@ -558,6 +618,7 @@ impl ApplicationHandler<UserEvent> for Shell<'_> {
     /// To the background (Android): the window's surface goes away.
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         if let Some(open) = &mut self.open {
+            open.ui.backgrounded();
             open.gl.suspend();
         }
     }

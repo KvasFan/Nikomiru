@@ -209,22 +209,68 @@ impl Assist {
         .map_err(|e| e.to_string())
     }
 
-    fn shadow_now(&self, job: &ShadowJob, cancel: &Cancel) -> Result<Shadowed, String> {
+    /// Records the microphone with ffmpeg.
+    #[cfg(not(target_os = "android"))]
+    fn record(&self, job: &ShadowJob, recording: &Path, cancel: &Cancel) -> Result<(), String> {
         let ffmpeg = self.ffmpeg(&job.config)?;
         let input = match job.config.speech.microphone.trim() {
             "" => speech::default_input().to_string(),
             set => set.to_string(),
         };
-        std::fs::create_dir_all(&job.dir).map_err(|e| e.to_string())?;
-        let recording = job.dir.join("recording.wav");
-        let record = speech::record_job(&ffmpeg, &input, job.ms, &recording)
+        let record = speech::record_job(&ffmpeg, &input, job.ms, recording)
             .ok_or_else(|| self.tr("shadow-no-microphone"))?;
         match run(&record, cancel) {
-            Ok(()) => {}
+            Ok(()) => Ok(()),
             // stopped by the user: nothing to read
-            Err(JobError::Cancelled { .. }) => return Err(self.tr("shadow-stopped")),
-            Err(e) => return Err(self.tr("shadow-failed") + ": " + &self.job_error(&e)),
+            Err(JobError::Cancelled { .. }) => Err(self.tr("shadow-stopped")),
+            Err(e) => Err(self.tr("shadow-failed") + ": " + &self.job_error(&e)),
         }
+    }
+
+    /// Records the microphone through Android (PORT-006), which asks the user
+    /// the first time: that recording is not made.
+    #[cfg(target_os = "android")]
+    fn record(&self, job: &ShadowJob, recording: &Path, cancel: &Cancel) -> Result<(), String> {
+        use crate::platform::android::activity;
+        if !activity::microphone() {
+            return Err(self.tr("shadow-ask-android"));
+        }
+        let raw = recording.with_extension("pcm");
+        let stop = recording.with_extension("stop");
+        let _ = std::fs::remove_file(&stop);
+        let ms = job.ms.clamp(500, speech::MAX_RECORDING_MS);
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let recorded = std::thread::scope(|scope| {
+            // Java looks for the file `stop` between two buffers
+            scope.spawn(|| {
+                while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                    if cancel.is_cancelled() {
+                        let _ = std::fs::write(&stop, b"");
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            });
+            let recorded = activity::record(&raw, i32::try_from(ms).unwrap_or(i32::MAX), &stop);
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+            recorded
+        });
+        let written = recorded.and_then(|()| {
+            let samples = std::fs::read(&raw).map_err(|e| e.to_string())?;
+            std::fs::write(recording, speech::wav(&samples)).map_err(|e| e.to_string())
+        });
+        let _ = std::fs::remove_file(&raw);
+        let _ = std::fs::remove_file(&stop);
+        if cancel.is_cancelled() {
+            return Err(self.tr("shadow-stopped"));
+        }
+        written.map_err(|e| self.tr("shadow-failed") + ": " + &e)
+    }
+
+    fn shadow_now(&self, job: &ShadowJob, cancel: &Cancel) -> Result<Shadowed, String> {
+        std::fs::create_dir_all(&job.dir).map_err(|e| e.to_string())?;
+        let recording = job.dir.join("recording.wav");
+        self.record(job, &recording, cancel)?;
         // with whisper.cpp, what was said is read and compared
         let Ok(reading) = self.reading(&job.config) else {
             return Ok(Shadowed {

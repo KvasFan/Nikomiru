@@ -301,12 +301,18 @@ pub(crate) fn show(
     draw(ctx, &scene, state, out)
 }
 
-/// The rectangle of a popup's word, in the window; the harness clicks with
-/// none: then the bottom middle of the window.
-fn word(p: &Popup, (width, height): (f64, f64)) -> popup::Rect {
+/// The rectangle of a popup's word, from the corner of `screen`, the window
+/// without the system's bars; the harness clicks with none: then the bottom
+/// middle.
+fn word(p: &Popup, screen: Rect) -> popup::Rect {
     if p.anchor.w > 0.0 || p.anchor.h > 0.0 {
-        p.anchor
+        popup::Rect {
+            x: p.anchor.x - f64::from(screen.min.x),
+            y: p.anchor.y - f64::from(screen.min.y),
+            ..p.anchor
+        }
     } else {
+        let (width, height) = (f64::from(screen.width()), f64::from(screen.height()));
         popup::Rect {
             x: 0.25 * width,
             y: 0.72 * height,
@@ -541,7 +547,6 @@ pub(crate) fn draw(
     #[cfg(test)]
     state.drawn.clear();
     let screen = ctx.content_rect();
-    let window = (f64::from(screen.width()), f64::from(screen.height()));
     let (pointer, pressed) = ctx.input(|i| (i.pointer.hover_pos(), i.pointer.any_pressed()));
     let resize_name = (scene.tr)("popup-resize", &[]);
     let mut drawn = Vec::new();
@@ -563,7 +568,7 @@ pub(crate) fn draw(
         if panel.selection.is_some_and(|s| !s.held) && level + 1 == stack.len() {
             panel.selection = None;
         }
-        let word = word(p, window);
+        let word = word(p, screen);
         let movable = scene.movable && level == 0;
         let floating = movable && (scene.pinned.is_some() || panel.moving.is_some());
         let dragged = resize(ctx, panel, word, scene.size, screen, layer.id, out);
@@ -2252,6 +2257,18 @@ mod tests {
                 }],
             }],
         }
+    }
+
+    // T-PORT-009: with a status bar over the window a popup still stays off
+    // its word
+    #[test]
+    fn a_popup_stays_off_its_word_under_the_system_bars() {
+        let screen = Rect::from_min_max(Pos2::new(10.0, 60.0), Pos2::new(1280.0, 720.0));
+        let word = super::word(&popup(1, None), screen);
+        let (rect, side) = place(word, &Panel::default(), (400.0, 300.0), None, screen);
+        assert_eq!(side, Side::Above);
+        assert!(rect.bottom() < 600.0 && rect.bottom() > 580.0, "{rect:?}");
+        assert!((rect.center().x - 640.0).abs() < 1.0, "{rect:?}");
     }
 
     fn popup(generation: u64, entries: Option<Vec<EntryView>>) -> Popup {
