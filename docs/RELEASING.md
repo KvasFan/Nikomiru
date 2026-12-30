@@ -4,7 +4,7 @@ How a release is built and published from the maintainer's Linux machine, withou
 
 ## 1. Version and checks
 
-1. Raise `[workspace.package] version` in `Cargo.toml`, run `cargo update -w`, move the CHANGELOG's Unreleased entries under the new version add the version to the `<releases>` of the Flatpak's metainfo (what `flatpak info` shows) and write `docs/qa/<version>.md`.
+1. Raise `[workspace.package] version` in `Cargo.toml`, run `cargo update -w`, move the CHANGELOG's Unreleased entries under the new version, add the version to the `<releases>` of the Flatpak's metainfo (what `flatpak info` shows) and write `docs/qa/<version>.md`. The README needs no number: its badges read the latest release from GitHub.
 2. Regenerate the Flatpak sources and notices: `cargo xtask flatpak-sources`.
 3. Run `cargo xtask ci --full` once. It must be all green.
 4. Merge into `main` and push the annotated tag `v<version>` on the merge commit.
