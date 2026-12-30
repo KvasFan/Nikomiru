@@ -5,7 +5,7 @@
 # with the Rust toolchain of `rust-toolchain.toml` (through rustup).
 
 pkgname=nikomiru
-pkgver=2.182.1
+pkgver=2.183.0
 pkgrel=1
 pkgdesc='Video player for learning Japanese: clickable subtitles, Yomitan dictionaries and Anki cards'
 arch=('x86_64')
@@ -34,13 +34,14 @@ options=('!lto')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 # GitHub names the folder in the tarball after the repository, capitalized
 _dir="Nikomiru-$pkgver"
-sha256sums=('98230bd3523a51cb11f1ee73dfbf74c15c3d8b12a6cc504e0b7b17c9557db542')
+sha256sums=('01ab2f0caf36e9f52e7ecd8139fea6b7f9537e2328cc543a84273b87c8761ee7')
 
 prepare() {
   cd "$_dir"
   # the toolchain of rust-toolchain.toml, and every crate, before the build
   rustup toolchain install --profile minimal "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
-  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+  # (of every system: cargo-about reads them all)
+  cargo fetch --locked
 }
 
 build() {
