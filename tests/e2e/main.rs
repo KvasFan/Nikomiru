@@ -984,6 +984,7 @@ fn screenshots_of_the_interface() {
     h.wait("first-frame");
     std::thread::sleep(Duration::from_millis(1_500));
     h.cmd(serde_json::json!({ "cmd": "library", "action": "open" }));
+    h.cmd(serde_json::json!({ "cmd": "library", "action": "series" }));
     h.state_until("continue watching", |s| {
         s["library_page"]["continue"]
             .as_array()

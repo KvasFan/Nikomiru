@@ -65,3 +65,7 @@ Every unit test of every crate passes for Windows under wine 11.21, but those th
 - Code shared by all systems keeps away from `std::os::unix`: a Windows `cargo check` of the library crates belongs in the CI once the port is accepted, so the crates stay portable.
 - The Windows build needs libmpv's import library at link time (`-L native=<folder>`) and its DLL at run time: neither is in the repository.
 - Until the maintainer accepts this record, the Windows stubs are not released and promise nothing.
+
+## macOS (2026-12-30, D-89)
+
+Built on a GitHub runner by `.github/workflows/macos.yml` (by hand, or by pushing to `build/macos`), never as a CI service. The layers: the Unix calls of `linux/mod.rs` (signals, `iconv`, local time, free space); AppKit's panels, answered later so that winit's loop is not entered twice; `security-framework` for the keychain; `caffeinate`; winit's theme events; an application delegate for the files the Finder hands over, which winit leaves to the app. `objc2`, `block2` and `security-framework` were already in the graph. The bundle takes FFmpeg, libass and libplacebo from Homebrew and builds mpv without its scripting. `cargo xtask ci` checks the code for `aarch64-apple-darwin` from Linux.

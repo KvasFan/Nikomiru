@@ -1,6 +1,6 @@
 # Releasing
 
-How a release is built and published from the maintainer's Linux machine, without a CI service. Each step names the command and what to check.
+How a release is built and published from the maintainer's Linux machine, without a CI service; only the macOS app is built on a GitHub runner. Each step names the command and what to check.
 
 ## 1. Version and checks
 
@@ -19,9 +19,12 @@ All of them are built from the tagged tree.
 | `nikomiru-<v>-x86_64.flatpak` | `cargo xtask flatpak`, then copy `target/nikomiru.flatpak` | `flatpak install --user` it, then `flatpak run --command=nikomiru io.github.kvasfan.Nikomiru --version` |
 | `nikomiru-<v>-windows-x86_64.zip` and `.msi` | `cargo xtask windows --libmpv <mpv-dev-x86_64-….7z> --ffmpeg <ffmpeg-…-win64-gpl-….zip>` (the MSI needs `wixl` from msitools) | Under Wine, `nikomiru.exe --version`, and `msiexec /i` then `/x`. |
 | `nikomiru-<v>-android.apk` | `packaging/android/ffmpeg.sh <sources> <ffmpeg-out>` once per FFmpeg version (the four tarballs it names, checked by SHA-256) and `packaging/android/tools.sh <sources> <ffmpeg-out>` into the same folder for yt-dlp, whisper.cpp and `pdftotext` (needs CMake, Ninja and `ANDROID_NDK_HOME`; take the newest yt-dlp for each release), then `cargo xtask android --libmpv <libmpv-….aar> --ffmpeg <ffmpeg-out>` with `ANDROID_HOME` set to an SDK with the NDK and a JDK for the APK's Java provider; the AAR is `dev.jdtech.mpv:libmpv` from Maven Central. It is signed with `~/Android/nikomiru-release.jks` (password in `~/Android/nikomiru-release.pass`): keep both safe and outside the repository, since every later APK must be signed with the same key for Android to install it over the earlier one | `apksigner verify --print-certs` shows the same certificate as before; on an emulator, `adb install`, then the library and a video. The task itself refuses a library that holds the repository's or the home folder's path. |
+| `nikomiru_<v>-1_amd64.deb` | `packaging/debian/build.sh <out>` (podman, Ubuntu 24.04) | In containers of Debian 13 and Ubuntu 24.04: `apt install ./….deb`, `nikomiru --version`. |
+| `nikomiru-<v>-1-x86_64.pkg.tar.zst` | `makepkg` in a copy of `packaging/aur`, once the `PKGBUILD` has the tag's SHA-256 | `pacman -Qip` and `bsdtar -t` on it; `nikomiru --version` of the unpacked program. |
+| `nikomiru-<v>-macos-arm64.dmg` | `gh workflow run macos.yml --ref v<v>`, then `gh run download` | The run is green: it also starts the app (`packaging/macos/smoke.sh`); look at its `screen.png`. |
 | `nikomiru-<v>-source.tar.gz` | Download `https://github.com/KvasFan/Nikomiru/archive/refs/tags/v<v>.tar.gz` | Its SHA-256 goes into `packaging/aur/PKGBUILD`. |
 | `PKGBUILD` | `packaging/aur/PKGBUILD` with `pkgver` and `sha256sums` updated | `makepkg --verifysource` |
-| `SHA256SUMS` | `sha256sum nikomiru-<v>-* PKGBUILD > SHA256SUMS` | — |
+| `SHA256SUMS` | `sha256sum nikomiru[-_]<v>-* PKGBUILD > SHA256SUMS` | — |
 
 Release programs are built with the build machine's paths remapped (`util::release_rustflags`), so no home folder ends up in them.
 

@@ -33,8 +33,8 @@ PYTHON_X86_SHA=afa3a725a5ac5855b266d2da4e81b83971dcd85a064c42c5409943c2827d3350
 QUICKJS=quickjs-ng-0.19.0.tar.gz
 QUICKJS_SHA=99e20b45dc75293abad3a795957de1a5302e16bdbc707c93550aaf20c9891baf
 # the release the setup assistant installs elsewhere (assets/setup/tools.json)
-YTDLP=2026.10.26
-YTDLP_SHA=e51e69e89489f199530f13d32a4342da3ddb2cf34842f364603a066db05afbf3
+YTDLP=2026.12.12
+YTDLP_SHA=64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf
 
 API=28
 HERE=$(dirname "$(realpath "$0")")
