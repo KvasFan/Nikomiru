@@ -78,7 +78,7 @@ Version: $version-1
 Architecture: amd64
 Maintainer: KvasFan <KvasFan@users.noreply.github.com>
 Installed-Size: $(du -sk "$tree/usr" | cut -f1)
-Depends: $links, ffmpeg, libegl1, libgl1, libfontconfig1, libwayland-client0, libwayland-egl1, libwayland-cursor0, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxi6, hicolor-icon-theme
+Depends: $links, libmpv2 (>= 0.37), ffmpeg, libegl1, libgl1, libfontconfig1, libwayland-client0, libwayland-egl1, libwayland-cursor0, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxi6, hicolor-icon-theme
 Recommends: xdg-utils, xdg-desktop-portal, fonts-noto-cjk, poppler-utils
 Section: video
 Priority: optional

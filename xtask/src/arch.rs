@@ -33,7 +33,13 @@ const UNSAFE_ALLOWED: [(&str, &[&str]); 3] = [
     ("nikomiru-player", &["src/"]),
     (
         "nikomiru-app",
-        &["src/linux", "src/windows", "src/android", "src/window.rs"],
+        &[
+            "src/linux",
+            "src/macos",
+            "src/windows",
+            "src/android",
+            "src/window.rs",
+        ],
     ),
     ("nikomiru-android", &["src/lib.rs"]),
 ];

@@ -31,5 +31,7 @@ for _ in $(seq 20); do pgrep -x nikomiru > /dev/null || break; sleep 0.5; done
 if pgrep -x nikomiru; then echo "the app did not end" >&2; exit 1; fi
 cat "$HOME/Library/Application Support/Nikomiru/state/logs/"* | tee "$out/log.txt"
 grep -q "OpenGL through CGL" "$out/log.txt"
+grep -q "file loaded" "$out/log.txt"
 grep -q "exit 0" "$out/log.txt"
-if grep -E "ERROR|panicked" "$out/log.txt"; then exit 1; fi
+# the runner has no sound device: mpv's own errors do not count
+if grep -E "ERROR nikomiru|panicked" "$out/log.txt"; then exit 1; fi

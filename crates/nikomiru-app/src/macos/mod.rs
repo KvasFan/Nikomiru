@@ -54,6 +54,7 @@ define_class!(
 
     // SAFETY: the method has the signature AppKit documents.
     unsafe impl NSApplicationDelegate for Delegate {
+        // SAFETY: the selector and types of `application:openURLs:`.
         #[unsafe(method(application:openURLs:))]
         fn open_urls(&self, _app: &NSApplication, urls: &NSArray<NSURL>) {
             for url in urls {
