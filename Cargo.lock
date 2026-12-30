@@ -2838,6 +2838,7 @@ name = "nikomiru-subs"
 version = "2.183.0"
 dependencies = [
  "proptest",
+ "serde",
  "serde_json",
  "unicode-segmentation",
 ]

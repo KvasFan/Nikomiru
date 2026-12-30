@@ -13,7 +13,7 @@ use std::time::Duration;
 use nikomiru_media::extract::{Extractor, Stream};
 use nikomiru_media::process::Cancel;
 use nikomiru_media::tools::{Search, Tools, ToolsError, probe};
-use nikomiru_subs::align::{ANALYSIS_MS, AlignResult, BIN_MS, align};
+use nikomiru_subs::align::{ANALYSIS_MS, AlignResult, align};
 use nikomiru_subs::encoding::decode;
 use nikomiru_subs::{Format, parse};
 use nikomiru_ui::i18n::Translator;
@@ -584,12 +584,11 @@ impl Worker {
             .get_or_insert_with(|| probe(&self.search))
             .as_ref()
             .map_err(|e| self.translator.error(e))?;
-        let levels = nikomiru_media::energy::levels(
+        let levels = nikomiru_media::voice::speech(
             &tools.ffmpeg,
             &request.input,
             request.stream,
             ANALYSIS_MS,
-            BIN_MS,
             cancel,
         )
         .map_err(|e| self.translator.error(&e))?;

@@ -15,6 +15,7 @@ workspace = true
 test-support = []
 
 [dependencies]
+serde.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
