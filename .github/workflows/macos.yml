@@ -20,7 +20,13 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    # The app asks for the macOS it was built on, so 15 serves more Macs; 26 is
+    # there for when GitHub has no free machine with 15.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,7 +47,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: nikomiru-macos
+          name: nikomiru-${{ matrix.os }}
           path: |
             dist
             smoke
