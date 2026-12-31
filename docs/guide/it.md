@@ -127,6 +127,7 @@ Nulla va online se non lo chiedi.
 2. Nel menu 字, **Cerca online…** trova i sottotitoli dell'episodio. **Usa** ne scarica uno e lo carica.
 3. Se vuoi, i **sottotitoli automatici** li cercano da soli per un video che non ne ha in giapponese.
 4. **Allinea con l'audio** (menu 字) corregge i sottotitoli in anticipo o in ritardo.
+5. Se all'inizio sono giusti e poi no, sono fatti per un'altra versione dell'episodio: vedi [Sottotitoli di un'altra versione](#sottotitoli-di-unaltra-versione).
 
 ## 7. Libreria
 
@@ -406,6 +407,28 @@ Apri **Strumenti della riga** dal menu dei sottotitoli (CC). Il pannello mostra 
 **✎** su una riga della lista dei sottotitoli la corregge: inizio, fine (`m:ss.mmm`) e testo. **Salva** tiene la tua versione, **Come nel file** ridà l'originale. Il tuo file non cambia: le correzioni le conserva Nikomiru, tornano ogni volta che apri lo stesso sottotitolo e sono nei backup. È il modo per correggere ciò che Whisper ha sentito male.
 
 Esce dal computer solo la riga che chiedi (per una spiegazione anche le due vicine), e solo verso il servizio indicato sul pulsante.
+
+## Sottotitoli di un'altra versione
+
+Un sottotitolo fatto per la trasmissione in TV, o per un Blu-ray, può andare bene fino a una pubblicità o a una scena mancante ed essere sbagliato dopo. **字 → Sezioni dei sottotitoli…** dà a ogni parte il suo ritardo.
+
+1. **Trovale nell'audio** ascolta tutto l'episodio e dispone le sezioni. Se l'audio non corrisponde chiaramente, lo dice e non cambia nulla.
+2. ▶ riproduce dalla prima riga di una sezione; il suo ritardo si trascina o si scrive. **Dividi qui** inizia una nuova sezione dalla riga corrente, ✖ unisce una sezione alla precedente.
+3. **Conserva** ricorda i tempi per questo sottotitolo; **Ripristina i tempi originali** torna indietro. Il tuo file non cambia mai, e un'esportazione aspetta la tua scelta.
+
+## Saltare le sigle
+
+Quando i capitoli del video indicano la sigla iniziale e quella finale, sopra il video appare **Salta la sigla iniziale**. Impostazioni → Generale → **Sigle iniziali e finali** può saltarle da sole, una volta ciascuna e con un pulsante per tornare indietro, o disattivare tutto. **Non in questo video** le disattiva per un video; il menu Capitoli le riattiva.
+
+Molti file non hanno questi capitoli. Per le serie identificate online, Impostazioni → Servizi sottotitoli → **Chiedi ad AniSkip dove sono le sigle di un episodio** interroga un archivio pubblico di tempi. È disattivato finché non lo attivi. AniSkip riceve il numero MyAnimeList della serie e quello dell'episodio; i tempi misurati su un file di durata diversa non si usano. Senza dati non si salta nulla.
+
+## Aggiornare una parte di una carta
+
+**字 → Aggiorna audio, immagine o frase di una carta…** rifà alcuni campi di una carta dalla riga in riproduzione: un'immagine migliore, una frase più lunga, l'audio per una carta fatta altrove. La stessa voce è nel menu dell'ultima carta creata.
+
+1. Scegli l'ultima carta creata, oppure seleziona **una** carta nel browser di Anki e scegli quella.
+2. Spunta che cosa aggiornare. La finestra mostra la carta, che cosa contiene ogni campo e che cosa conterrà; puoi aggiungere le righe vicine.
+3. **Aggiorna la carta** scrive solo quei campi. Il resto della carta, le etichette e i ripassi restano. **Annulla l'ultimo aggiornamento** rimette i valori di prima.
 
 ## Aggiornamenti (sviluppo M119)
 

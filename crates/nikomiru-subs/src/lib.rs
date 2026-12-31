@@ -17,6 +17,7 @@ pub mod encoding;
 pub mod lrc;
 mod markup;
 pub mod pgs;
+pub mod sections;
 pub mod select;
 pub mod srt;
 mod time;

@@ -63,6 +63,9 @@ pub struct Data {
     pub entry_anilist: BTreeMap<u64, u64>,
     /// The series AniList and Jikan know (MET-001, MET-002).
     pub series: Vec<FakeSeries>,
+    /// AniSkip's answers, by MyAnimeList id and episode (PLY-025): the kind
+    /// (`op`, `ed`), start, end and length of the file, in seconds.
+    pub skips: BTreeMap<(u64, u32), Vec<FakeSkip>>,
     /// The bytes of every cover, at `/covers/<anilist id>.jpg`.
     pub cover: Vec<u8>,
     /// Web pages, by name, at `/pages/<name>` (WEB-001).
@@ -76,6 +79,9 @@ pub struct Data {
     /// The explanation Claude gives.
     pub explanation: String,
 }
+
+/// One of AniSkip's answers: kind, start, end and length of the file.
+pub type FakeSkip = (String, f64, f64, f64);
 
 /// A series of the fake AniList and Jikan.
 #[derive(Debug, Clone, Default)]
@@ -226,6 +232,11 @@ impl FakeOnline {
     /// The Jikan base URL, for `[online] jikan_url`.
     pub fn jikan_url(&self) -> String {
         format!("http://127.0.0.1:{}/jikan/v4", self.port)
+    }
+
+    /// The AniSkip base URL, for `[online] aniskip_url`.
+    pub fn aniskip_url(&self) -> String {
+        format!("http://127.0.0.1:{}/aniskip/v2", self.port)
     }
 
     /// The OpenSubtitles base URL, for `[online] opensubtitles_url`.
@@ -538,6 +549,31 @@ fn answer(shared: &Shared, r: &Request, port: u16) -> (u16, Vec<u8>) {
                 })
                 .collect();
             (200, json_body(&json!({"data": data})))
+        }
+        // AniSkip (PLY-025)
+        ("GET", ["aniskip", "v2", "skip-times", id, episode]) => {
+            let key = (id.parse().unwrap_or(0), episode.parse().unwrap_or(0));
+            match d.skips.get(&key) {
+                Some(times) => {
+                    let results: Vec<Value> = times
+                        .iter()
+                        .map(|(kind, start, end, length)| {
+                            json!({
+                                "interval": {"startTime": start, "endTime": end},
+                                "skipType": kind, "skipId": "0", "episodeLength": length,
+                            })
+                        })
+                        .collect();
+                    (
+                        200,
+                        json_body(&json!({"found": true, "results": results, "statusCode": 200})),
+                    )
+                }
+                None => (
+                    404,
+                    json_body(&json!({"found": false, "results": [], "statusCode": 404})),
+                ),
+            }
         }
         ("GET", ["covers", _]) => (200, d.cover.clone()),
         // DeepL (TRN-001): the URL path is the API's, under /deepl

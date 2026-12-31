@@ -95,6 +95,8 @@ pub struct Collection {
     pub media: BTreeMap<String, Vec<u8>>,
     /// The queries of `guiBrowse`, in order.
     pub browsed: Vec<String>,
+    /// The notes selected in the browser.
+    pub selected: Vec<u64>,
 }
 
 impl Default for Collection {
@@ -116,6 +118,7 @@ impl Default for Collection {
             notes: Vec::new(),
             media: BTreeMap::new(),
             browsed: Vec::new(),
+            selected: Vec::new(),
         }
     }
 }
@@ -678,10 +681,12 @@ impl Collection {
                 self.media.remove(&text(&p["filename"]));
                 Ok(Value::Null)
             }
+            "guiSelectedNotes" => Ok(json!(self.selected)),
             "guiBrowse" => {
                 let query = text(&p["query"]);
                 let found = self.find(&query);
                 self.browsed.push(query);
+                self.selected = found.iter().copied().take(1).collect();
                 Ok(json!(found))
             }
             _ => Err("unsupported action".to_string()),

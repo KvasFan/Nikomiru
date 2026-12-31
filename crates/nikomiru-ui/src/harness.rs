@@ -521,6 +521,13 @@ pub fn state() -> Result<Value, String> {
                 "menu": s.subtitle_menu(),
                 "encoding": s.subs.encoding,
                 "delay_ms": s.subs.timeline().delay_ms,
+                "sections": s.subs.sections().iter()
+                    .map(|x| [x.from_ms, x.offset_ms]).collect::<Vec<_>>(),
+                "sections_trying": s.subs.trying_sections(),
+                "sections_open": s.sections_open,
+                "sections_busy": s.sections_busy,
+                "starts": s.subs.timeline().cues().iter().take(8)
+                    .map(|c| c.start_ms).collect::<Vec<_>>(),
                 "cues": s.subs.timeline().cues().len(),
                 "visible": visible,
                 "selected": s.subs.selection.map(|(c, o)| json!([c, o])),
@@ -642,6 +649,25 @@ pub fn state() -> Result<Value, String> {
         state["speech"] = json!({
             "running": s.speech_running(),
             "status": s.speech_status().map(|(text, _)| text),
+        });
+        state["card_dialog"] = json!(s.card_dialog.as_ref().map(|d| json!({
+            "busy": d.busy,
+            "error": d.error,
+            "status": d.status,
+            "note": d.found.as_ref().map(|f| f.note_id),
+            "word": d.found.as_ref().map(|f| f.word.clone()),
+            "fields": d.found.as_ref().map(|f| f.fields.iter()
+                .map(|f| json!([f.name, f.value])).collect::<Vec<_>>()),
+            "sentence": d.request.sentence,
+            "undo": d.change.is_some(),
+        })));
+        state["skip"] = json!({
+            "off": s.skip.record.off,
+            "marks": s.skip.marks.iter()
+                .map(|m| json!([if m.ending { "ending" } else { "opening" }, m.start_ms, m.end_ms]))
+                .collect::<Vec<_>>(),
+            "offered": s.skip_offered().map(|m| m.start_ms),
+            "back": s.skip_back_offered().map(|m| m.start_ms),
         });
         state["chapters"] = json!(v.chapters.iter().map(|c| c.time).collect::<Vec<_>>());
         state["batch_mining"] = json!({"open":s.batch.open,"stage":format!("{:?}",s.batch.stage),"active":s.batch.active,"stop_requested":s.batch.stop_requested,"error":s.batch.error,"cursor":s.batch.cursor,"run":s.batch.run,"journals":s.batch.journals,"entries":s.batch.selection.entries.iter().map(|e|json!({"operation":e.operation,"selected":e.selected,"enabled":e.enabled,"audio":e.audio,"image":e.image,"status":e.status,"contexts":e.contexts.iter().map(|c|json!({"expression":c.request.expression,"reading":c.request.reading,"sentence":c.request.sentence,"title":c.request.title,"offset":c.request.offset,"clip":c.request.clip,"source_uid":c.source_uid})).collect::<Vec<_>>(),"preview":e.preview.as_ref().map(|p|json!({"destination":p.destination,"deck":p.deck,"note_type":p.note_type,"tags":p.tags,"fields":p.fields,"audio":p.audio,"image":p.image}))})).collect::<Vec<_>>()});
@@ -1788,6 +1814,70 @@ pub fn secondary(key: Option<String>, obscure: Option<String>) -> Result<(), Str
 /// "Align with the audio" in the subtitle menu (SUB-018).
 pub fn align() -> Result<(), String> {
     call(|ui| ui.run(Command::AlignSubtitles))
+}
+
+/// Some fields of a card made again (ANK-056): `open`, `last`, `selected`,
+/// `part` (with `part`: `audio`, `picture`, `sentence`), `append`, `next`,
+/// `apply`, `undo`, `close`.
+pub fn card_part(action: &str, part: Option<&str>) -> Result<(), String> {
+    use crate::card_update::{CardCommand as C, CardTarget, Part};
+    let part = match part {
+        Some("audio") => Some(Part::Audio),
+        Some("picture") => Some(Part::Picture),
+        Some("sentence") => Some(Part::Sentence),
+        _ => None,
+    };
+    let command = match action {
+        "open" => C::Open,
+        "selected" => C::Target(CardTarget::Selected),
+        "last" => {
+            return call(|ui| {
+                if let Some(last) = ui.session.card_dialog.as_ref().and_then(|d| d.last) {
+                    ui.run(Command::Card(C::Target(CardTarget::Last(last))));
+                }
+            });
+        }
+        "part" => C::Part(part.ok_or("missing \"part\"")?, true),
+        "append" => C::Append(true),
+        "next" => C::Next(true),
+        "apply" => C::Apply,
+        "undo" => C::Undo,
+        "close" => C::Close,
+        other => return Err(format!("unknown card action {other:?}")),
+    };
+    call(move |ui| ui.run(Command::Card(command)))
+}
+
+/// The openings and endings (PLY-025): `now`, `back`, `off` or `on`.
+pub fn skip(action: &str) -> Result<(), String> {
+    let command = match action {
+        "now" => Command::SkipNow,
+        "back" => Command::SkipBack,
+        "off" => Command::SkipOff(true),
+        "on" => Command::SkipOff(false),
+        other => return Err(format!("unknown skip action {other:?}")),
+    };
+    call(move |ui| ui.run(command))
+}
+
+/// The sections of the subtitles (SUB-064): `open`, `close`, `find`,
+/// `split`, `offset` (with `index` and `ms`), `remove`, `go` (with `index`),
+/// `keep` and `restore`.
+pub fn sections(action: &str, index: usize, ms: i64) -> Result<(), String> {
+    use crate::ui::SectionsCommand as S;
+    let command = match action {
+        "open" => S::Open(true),
+        "close" => S::Open(false),
+        "find" => S::Find,
+        "split" => S::Split,
+        "offset" => S::Offset(index, ms),
+        "remove" => S::Remove(index),
+        "go" => S::GoTo(index),
+        "keep" => S::Keep,
+        "restore" => S::Restore,
+        other => return Err(format!("unknown sections action {other:?}")),
+    };
+    call(move |ui| ui.run(Command::Sections(command)))
 }
 
 /// "Move the subtitles" on or off (SUB-027).

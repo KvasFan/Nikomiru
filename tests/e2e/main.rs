@@ -37,6 +37,7 @@ mod series_scores;
 mod servers;
 mod shaders;
 mod shortcut_maps;
+mod skip;
 mod subtitle_study;
 mod support;
 mod text_reading;
@@ -526,6 +527,56 @@ fn a_card_is_made_from_the_popup() {
     let second = h.wait("card-created")["note_id"].as_u64().unwrap();
     assert_ne!(second, note_id);
     assert_eq!(fake.collection().notes.len(), 2);
+
+    // T-ANK-056: the sentence and the audio of the last card again, with
+    // the line after it; the rest stays, and it can be undone
+    let before = fake.collection().notes.clone();
+    h.state_until("the last card", |s| s["popups"][0]["cards"][0] == "last");
+    h.cmd(serde_json::json!({ "cmd": "card", "level": 0, "entry": 0, "item": "update" }));
+    let s = h.state_until("the card found", |s| {
+        s["card_dialog"]["note"] == second && s["card_dialog"]["busy"] == false
+    });
+    assert_eq!(s["card_dialog"]["word"], "食べる", "{s}");
+    let card = |action: &str, part: &str| serde_json::json!({ "cmd": "card-part", "action": action, "part": part });
+    h.cmd(card("part", "sentence"));
+    h.cmd(card("part", "audio"));
+    h.cmd(card("next", ""));
+    let s = h.state_until("two lines", |s| {
+        s["card_dialog"]["sentence"]
+            .as_str()
+            .is_some_and(|t| t.contains('\n'))
+    });
+    assert_eq!(
+        fake.collection().notes,
+        before,
+        "nothing before the button: {s}"
+    );
+    if let Ok(dir) = std::env::var("NIKOMIRU_SHOTS") {
+        desk.capture(&std::path::Path::new(&dir).join("card.png"));
+    }
+    h.cmd(card("apply", ""));
+    h.state_until("updated", |s| {
+        s["card_dialog"]["undo"] == true && s["card_dialog"]["busy"] == false
+    });
+    {
+        let now = fake.collection().notes.clone();
+        assert_eq!(now[0], before[0]);
+        let changed: Vec<&str> = now[1]
+            .fields
+            .iter()
+            .zip(&before[1].fields)
+            .filter(|(a, b)| a != b)
+            .map(|(a, _)| a.0.as_str())
+            .collect();
+        assert_eq!(changed, ["Sentence", "SentenceAudio"]);
+    }
+    h.cmd(card("undo", ""));
+    h.state_until("undone", |s| {
+        s["card_dialog"]["undo"] == false && s["card_dialog"]["busy"] == false
+    });
+    assert_eq!(fake.collection().notes, before);
+    h.cmd(card("close", ""));
+    h.state_until("closed", |s| s["card_dialog"].is_null());
     h.quit();
     assert!(exit_status(&mut app, Duration::from_secs(15)).success());
     // ANK-039: the cards made are in the library
@@ -2546,6 +2597,98 @@ fn subtitles_are_aligned_with_the_audio() {
     assert!((delay - 1_200).abs() <= 100, "{s}");
     assert!(
         s["toast"].as_str().unwrap_or_default().contains("ms"),
+        "{s}"
+    );
+    h.quit();
+    assert!(exit_status(&mut app, Duration::from_secs(15)).success());
+}
+
+// T-SUB-064: another offset from a line on, tried, kept, found at the next
+// opening, and undone
+#[test]
+#[ignore = "L6: needs kwin_wayland, dbus-daemon and `cargo xtask fixtures`"]
+fn subtitles_are_placed_in_sections() {
+    let mut desk = Desktop::start();
+    desk.write_config("[player]\nmpv_options = { ao = \"null\" }\n");
+    let srt = desk.path("cut.srt");
+    std::fs::write(
+        &srt,
+        "1\n00:00:01,000 --> 00:00:02,000\n食べました\n\n2\n00:00:03,000 --> 00:00:04,000\n日本語\n\n3\n00:00:05,000 --> 00:00:06,000\nラーメン\n",
+    )
+    .unwrap();
+    let (mut app, mut h) = desk.launch();
+    let open = |h: &mut support::Harness| {
+        h.open(&fixture("av_basic.mkv"));
+        h.wait("file-loaded");
+        h.state_until("the video's own", |s| s["subtitles"]["cues"] == 3);
+        h.cmd(serde_json::json!({ "cmd": "drop", "paths": [&srt] }));
+        h.state_until("the subtitles", |s| {
+            s["subtitles"]["source"]
+                .as_str()
+                .is_some_and(|k| k.contains("cut.srt"))
+                && s["subtitles"]["cues"] == 3
+        })
+    };
+    let sections = |h: &mut support::Harness, action: &str, index: u64, ms: i64| {
+        h.cmd(serde_json::json!({
+            "cmd": "sections", "action": action, "index": index, "ms": ms,
+        }));
+    };
+    open(&mut h);
+    h.key("Space");
+    h.paused_settled("the pause");
+    sections(&mut h, "open", 0, 0);
+    // three lines are too few to be sure of anything: nothing moves
+    sections(&mut h, "find", 0, 0);
+    let s = h.state_until("the search ended", |s| {
+        s["subtitles"]["sections_busy"] == false && s["subtitles"]["sections_open"] == true
+    });
+    assert_eq!(
+        s["subtitles"]["starts"],
+        serde_json::json!([1000, 3000, 5000])
+    );
+    // from the second line on, 1.5 s later
+    sections(&mut h, "go", 0, 0);
+    h.state_until("the first line", |s| (time_pos(s) - 1.0).abs() < 0.1);
+    h.cmd(serde_json::json!({ "cmd": "key", "code": "ArrowRight", "mods": ["Ctrl"] }));
+    h.state_until("the second line", |s| (time_pos(s) - 2.82).abs() < 0.1);
+    sections(&mut h, "split", 0, 0);
+    h.state_until("two sections", |s| {
+        s["subtitles"]["sections"] == serde_json::json!([[1000, 0], [3000, 0]])
+    });
+    sections(&mut h, "offset", 1, 1_500);
+    let s = h.state_until("moved", |s| {
+        s["subtitles"]["starts"] == serde_json::json!([1000, 4500, 6500])
+    });
+    assert_eq!(s["subtitles"]["sections_trying"], true, "{s}");
+    if let Ok(dir) = std::env::var("NIKOMIRU_SHOTS") {
+        desk.capture(&std::path::Path::new(&dir).join("sections.png"));
+    }
+    // only tried: an export waits
+    let out = desk.path("out.srt");
+    h.cmd(serde_json::json!({ "cmd": "subtitle-export", "path": out }));
+    h.state_until("the export refused", |s| {
+        s["toast"].as_str().is_some_and(|t| t.contains("exporting"))
+    });
+    assert!(!out.exists());
+    sections(&mut h, "keep", 0, 0);
+    h.state_until("kept", |s| s["subtitles"]["sections_trying"] == false);
+    // opened again: as kept
+    let s = open(&mut h);
+    assert_eq!(
+        s["subtitles"]["starts"],
+        serde_json::json!([1000, 4500, 6500]),
+        "{s}"
+    );
+    assert_eq!(s["subtitles"]["sections_trying"], false, "{s}");
+    sections(&mut h, "restore", 0, 0);
+    h.state_until("the originals", |s| {
+        s["subtitles"]["starts"] == serde_json::json!([1000, 3000, 5000])
+    });
+    let s = open(&mut h);
+    assert_eq!(
+        s["subtitles"]["starts"],
+        serde_json::json!([1000, 3000, 5000]),
         "{s}"
     );
     h.quit();

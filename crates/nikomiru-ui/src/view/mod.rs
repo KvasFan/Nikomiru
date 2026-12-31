@@ -16,6 +16,7 @@ mod backup_page;
 mod bar;
 mod batch_mining;
 mod books_page;
+mod card_dialog;
 mod chrome;
 mod cloze;
 mod condense;
@@ -41,6 +42,7 @@ mod prefs_page;
 mod reader_tools;
 mod recall;
 mod review_view;
+mod sections;
 mod sentence_bank;
 mod servers_page;
 mod services_page;
@@ -762,6 +764,7 @@ impl View {
             || self.web_url_open
             || s.setup_page.open
             || s.advanced_card().is_some()
+            || s.card_dialog.is_some()
     }
 
     /// Draws the window.
@@ -910,6 +913,9 @@ impl View {
         if s.line_tools.open {
             line_tools::show(&ctx, s, &mut out);
         }
+        if s.sections_open {
+            sections::show(&ctx, s, &mut out);
+        }
         if s.line_tools.reading == crate::line_tools::Reading::Choosing {
             line_tools::choose(&ctx, s, &mut self.line_drag, &mut out);
         } else {
@@ -936,7 +942,8 @@ impl View {
             || self.audio_page_open
             || self.prefs_open.is_some()
             || (self.library_page_open && !study_popup)
-            || s.advanced_card().is_some();
+            || s.advanced_card().is_some()
+            || s.card_dialog.is_some();
         let drawn = if covered || study_popup {
             self.popups.rects.clear();
             Vec::new()
@@ -1017,12 +1024,16 @@ impl View {
         if let Some(card) = s.advanced_card() {
             mining_dialog::show(&ctx, s, card, &mut out);
         }
+        if let Some(dialog) = &s.card_dialog {
+            card_dialog::show(&ctx, s, dialog, &mut out);
+        }
         if let Some(missing) = &s.missing_link {
             link::show(&ctx, s, missing, &mut out);
         }
         chrome::web_video(&ctx, s, self, &mut out);
         chrome::show(&ctx, s, self);
         chrome::next_up(&ctx, s, bar_height, &mut out);
+        chrome::skip(&ctx, s, bar_height, &mut out);
 
         // the cursor hides with the controls, over the video (PLY-004)
         if !controls && !s.popups.is_open() && video.hovered() {

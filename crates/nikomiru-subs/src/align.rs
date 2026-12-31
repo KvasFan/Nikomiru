@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Automatic alignment with the audio (SUB-018): the subtitle offset that
-//! makes the cues fall on the moments the audio is loud. The cues and the
-//! audio levels become activity series on one grid of [`BIN_MS`]; the offset
-//! is the shift within ±[`MAX_SHIFT_MS`] where the two correlate best.
+//! makes the cues fall on the moments the audio sounds like speech. The cues
+//! are a series on the grid of the audio's, [`BIN_MS`]; the offset is the
+//! shift within ±[`MAX_SHIFT_MS`] where the two correlate best.
 //!
 //! Translated from Fushi `fushi/lib/src/media/video/subtitle_auto_align.dart`
-//! (commit `ac8034e`), with one change: the score is the Pearson correlation
+//! (commit `ac8034e`), with two changes: the audio is measured by how much it
+//! sounds like speech (`nikomiru_media::voice`), not by how loud it is, which
+//! told nothing on real episodes; and the score is the Pearson correlation
 //! of the two series, not their overlap over the smaller one, which is high
 //! at any shift when the audio is loud most of the time (Fushi's TODO-413).
 
@@ -17,7 +19,7 @@ pub const BIN_MS: i64 = 100;
 pub const MAX_SHIFT_MS: i64 = 15_000;
 
 /// The correlation below which an offset is not applied.
-pub const MIN_CONFIDENCE: f64 = 0.15;
+pub const MIN_CONFIDENCE: f64 = 0.12;
 
 /// How far the best correlation must stand above the best one more than
 /// [`NEAR_MS`] away: two offsets that fit about as well are no answer.
@@ -28,10 +30,6 @@ pub const NEAR_MS: i64 = 1_000;
 
 /// The audio analysed: the first 20 minutes find a constant offset.
 pub const ANALYSIS_MS: i64 = 20 * 60_000;
-
-/// A level, relative to the quietest and the loudest of the track, from which
-/// a bin counts as sound.
-const VOICE: f32 = 0.35;
 
 /// An offset and how sure it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -77,27 +75,9 @@ pub fn cue_activity(cues: &[(i64, i64)], duration_ms: i64) -> Vec<f32> {
     out
 }
 
-/// Audio levels (dB, one per bin) as an activity series: 1 where the level is
-/// in the loud part of the track's own range, 0 elsewhere. Silence (`-inf`,
-/// NaN) is 0; a track of one level is all 0.
-pub fn sound_activity(levels_db: &[f32]) -> Vec<f32> {
-    let finite = levels_db.iter().copied().filter(|v| v.is_finite());
-    let (min, max) = finite.fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
-        (lo.min(v), hi.max(v))
-    });
-    if max.partial_cmp(&min) != Some(std::cmp::Ordering::Greater) {
-        return vec![0.0; levels_db.len()];
-    }
-    levels_db
-        .iter()
-        .map(|&v| {
-            if v.is_finite() && (v - min) / (max - min) >= VOICE {
-                1.0
-            } else {
-                0.0
-            }
-        })
-        .collect()
+/// Whether a series says anything: some value differs from another.
+pub(crate) fn varies(series: &[f32]) -> bool {
+    series.windows(2).any(|w| w[0] != w[1])
 }
 
 /// The Pearson correlation of `audio[i]` with `cues[i - shift]` where both
@@ -133,7 +113,7 @@ fn correlation(audio: &[f32], cues: &[f32], shift: i64) -> Option<f64> {
 /// The offset within ±[`MAX_SHIFT_MS`] where `audio` and `cues` (activity
 /// series on the same grid) correlate best; on a tie the smaller offset.
 pub fn best_offset(audio: &[f32], cues: &[f32]) -> AlignResult {
-    if !audio.iter().any(|&a| a > 0.0) || !cues.iter().any(|&c| c > 0.0) {
+    if !varies(audio) || !cues.iter().any(|&c| c > 0.0) {
         return AlignResult::NoData;
     }
     let max_shift = MAX_SHIFT_MS / BIN_MS;
@@ -171,11 +151,11 @@ pub fn best_offset(audio: &[f32], cues: &[f32]) -> AlignResult {
     }
 }
 
-/// The offset of `cues` (without their offset) against the audio levels of
-/// the first `levels_db.len()` bins.
-pub fn align(cues: &[(i64, i64)], levels_db: &[f32]) -> AlignResult {
-    let duration = levels_db.len() as i64 * BIN_MS;
-    best_offset(&sound_activity(levels_db), &cue_activity(cues, duration))
+/// The offset of `cues` (without their offset) against how much each of the
+/// first `speech.len()` bins of the audio sounds like speech.
+pub fn align(cues: &[(i64, i64)], speech: &[f32]) -> AlignResult {
+    let duration = speech.len() as i64 * BIN_MS;
+    best_offset(speech, &cue_activity(cues, duration))
 }
 
 #[cfg(test)]
@@ -226,11 +206,6 @@ mod tests {
         assert!(cue_activity(&[(0, 100)], 0).is_empty());
         // past the end: left out, not piled on the last bin
         assert_eq!(cue_activity(&[(5000, 6000)], 300), [0.0, 0.0, 0.0]);
-        assert_eq!(
-            sound_activity(&[-60.0, f32::NEG_INFINITY, -20.0, -50.0, f32::NAN]),
-            [0.0, 0.0, 1.0, 0.0, 0.0]
-        );
-        assert_eq!(sound_activity(&[-30.0, -30.0]), [0.0, 0.0]);
     }
 
     // T-SUB-018

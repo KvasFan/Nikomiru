@@ -309,6 +309,15 @@ pub enum Inbound {
     },
     /// A word played, or none was found.
     WordAudioPlayed(Result<bool, String>),
+    /// AniSkip answered (PLY-025).
+    SkipTimes {
+        /// The video it is for.
+        generation: u64,
+        /// The openings and endings, or why not.
+        result: Result<Vec<nikomiru_online::aniskip::SkipTime>, String>,
+    },
+    /// A card found, changed in part or restored (ANK-056).
+    Card(u64, Result<crate::card_update::CardReply, String>),
     /// An alignment with the audio ended (SUB-018).
     Aligned {
         /// The subtitle load it was for.
@@ -316,7 +325,7 @@ pub enum Inbound {
         /// Asked automatically.
         automatic: bool,
         /// The offset found, or why not.
-        result: Result<nikomiru_subs::align::AlignResult, String>,
+        result: Result<crate::subtitles::AlignAnswer, String>,
     },
     /// The options mpv refused when they were set now: name and reason.
     OptionsApplied(Vec<(String, String)>),
@@ -394,6 +403,7 @@ impl std::fmt::Debug for Inbound {
             Inbound::Screenshot(_) => "Screenshot",
             Inbound::CardStates { .. } => "CardStates",
             Inbound::Mined { .. } => "Mined",
+            Inbound::Card(..) => "Card",
             Inbound::Browsed(_) => "Browsed",
             Inbound::Undone(..) => "Undone",
             Inbound::AnkiLists(_) => "AnkiLists",
@@ -429,6 +439,7 @@ impl std::fmt::Debug for Inbound {
             Inbound::Podcasts(_) => "Podcasts",
             Inbound::ShaderPack(_) => "ShaderPack",
             Inbound::DefaultPlayer(_) => "DefaultPlayer",
+            Inbound::SkipTimes { .. } => "SkipTimes",
             Inbound::UpdateChecked(_) => "UpdateChecked",
             Inbound::SpeechProgress(_) => "SpeechProgress",
             Inbound::SpeechDone(_) => "SpeechDone",
@@ -480,6 +491,27 @@ pub struct Key {
     pub pressed: bool,
     /// An automatic repeat of a held key.
     pub repeat: bool,
+}
+
+/// What the window of the subtitle's sections asks (SUB-064).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SectionsCommand {
+    /// Open or close it.
+    Open(bool),
+    /// Look for them in the audio.
+    Find,
+    /// A new one from the current line.
+    Split,
+    /// The offset of one, in milliseconds.
+    Offset(usize, i64),
+    /// One joined to the one before.
+    Remove(usize),
+    /// Play from its first line.
+    GoTo(usize),
+    /// Keep them in the library.
+    Keep,
+    /// The file's times again.
+    Restore,
 }
 
 /// What a click or a drag in the view asks for. The view only reads the
@@ -801,6 +833,12 @@ pub(crate) enum Command {
     NextNow,
     /// The next episode not now.
     NextCancel,
+    /// Skip the opening or ending playing (PLY-025).
+    SkipNow,
+    /// Back to the one skipped by itself.
+    SkipBack,
+    /// Openings and endings off, or on, for this video.
+    SkipOff(bool),
     /// The Library page opened (LIB-005).
     LibraryOpen,
     /// "Add folder…": the folder dialog opens (LIB-002).
@@ -1012,6 +1050,10 @@ pub(crate) enum Command {
     ),
     /// "Align with the audio" (SUB-018).
     AlignSubtitles,
+    /// Some fields of a card made again (ANK-056).
+    Card(crate::card_update::CardCommand),
+    /// The sections of the subtitles (SUB-064).
+    Sections(SectionsCommand),
     /// Read the speech into subtitles (SUB-062).
     SpeechGenerate,
     /// Stop reading the speech.
@@ -1283,6 +1325,10 @@ impl Ui {
                 self.session.card_states(generation, states);
                 true
             }
+            Inbound::Card(serial, result) => {
+                self.session.card_answer(serial, result);
+                true
+            }
             Inbound::Mined {
                 generation,
                 entry,
@@ -1341,6 +1387,10 @@ impl Ui {
             } => {
                 self.session
                     .online_downloaded(generation, automatic, result);
+                true
+            }
+            Inbound::SkipTimes { generation, result } => {
+                self.session.skip_times(generation, result);
                 true
             }
             Inbound::Aligned {
@@ -2066,7 +2116,8 @@ impl Ui {
             || self.view.audio_page_open
             || self.view.prefs_open.is_some()
             || (self.view.library_page_open && !self.session.study_popup_open())
-            || self.session.advanced_card().is_some();
+            || self.session.advanced_card().is_some()
+            || self.session.card_dialog.is_some();
     }
 
     pub(crate) fn apply(&mut self, command: Command) {
@@ -2432,6 +2483,8 @@ impl Ui {
             Command::AnkiSave(config) => s.anki_save(config),
             Command::LinkDismiss => s.dismiss_missing_link(),
             Command::AlignSubtitles => s.align_subtitles(false),
+            Command::Sections(command) => s.sections_command(command),
+            Command::Card(command) => s.card_command(command),
             Command::SpeechGenerate => s.speech_generate(),
             Command::SpeechCancel => s.speech_cancel(),
             Command::LineTools(open) => s.line_tools_toggle(open),
@@ -2478,6 +2531,9 @@ impl Ui {
             }
             Command::NextNow => s.play_next(),
             Command::NextCancel => s.cancel_next(),
+            Command::SkipNow => s.skip_now(),
+            Command::SkipBack => s.skip_back(),
+            Command::SkipOff(off) => s.skip_off(off),
             Command::LibraryOpen => s.library_open(),
             Command::LibraryAddFolder => self.view.dialog = Some(Dialog::LibraryFolder),
             Command::HideFirstSteps => self.session.hide_first_steps(),
@@ -2839,6 +2895,10 @@ impl Ui {
                     .session
                     .anki()
                     .undo(id, Box::new(move |r| waker.wake(Inbound::Undone(id, r)))),
+                crate::mining::AnkiJob::Card(serial, job) => self
+                    .session
+                    .anki()
+                    .card(job, Box::new(move |r| waker.wake(Inbound::Card(serial, r)))),
                 crate::mining::AnkiJob::Refresh(config) => self
                     .session
                     .anki()
@@ -3002,6 +3062,15 @@ impl Ui {
                         line,
                         Box::new(move |result| {
                             reply(LibraryReply::SubtitleLine { restored, result })
+                        }),
+                    );
+                }
+                LibraryJob::SubtitleSections(job) => {
+                    let asked = job.clone();
+                    catalog.subtitle_sections(
+                        job,
+                        Box::new(move |result| {
+                            reply(LibraryReply::SubtitleSections(asked, result))
                         }),
                     );
                 }
@@ -3258,6 +3327,10 @@ impl Ui {
                 crate::online::OnlineJob::Cover { series, url } => online.cover(
                     url,
                     Box::new(move |result| waker.wake(Inbound::IdentityCover { series, result })),
+                ),
+                crate::online::OnlineJob::SkipTimes { generation, query } => online.skip_times(
+                    *query,
+                    Box::new(move |result| waker.wake(Inbound::SkipTimes { generation, result })),
                 ),
                 crate::online::OnlineJob::Page(source) => online.page(
                     source,

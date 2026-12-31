@@ -53,6 +53,7 @@ fn sample() -> crate::subtitles::Subtitles {
             encoding: None,
             fonts: Vec::new(),
             edit_key: None,
+            sections: Vec::new(),
         },
     );
     subs.update(1000);
@@ -544,6 +545,16 @@ fn general_form(ui: &mut Ui, s: &Scene<'_>, draft: &mut Config) {
                 ("stretch", tr("settings-fit-stretch")),
             ];
             choice(ui, "settings-fit", &mut draft.player.fit, &names)
+        });
+        // PLY-025
+        row(ui, &tr("settings-skip"), |ui| {
+            let names = [
+                ("button", tr("settings-skip-button")),
+                ("auto", tr("settings-skip-auto")),
+                ("off", tr("settings-skip-off")),
+            ];
+            choice(ui, "settings-skip", &mut draft.player.skip_marks, &names)
+                .on_hover_text(tr("settings-skip-hint"))
         });
         row(ui, &tr("settings-gap-speed"), |ui| {
             let label = |speed: u8| {

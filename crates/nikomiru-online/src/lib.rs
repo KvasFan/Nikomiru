@@ -11,6 +11,7 @@
 #![deny(missing_docs)]
 
 pub mod anidb;
+pub mod aniskip;
 pub mod archive;
 pub mod audio;
 pub mod claude;

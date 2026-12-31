@@ -779,3 +779,209 @@ fn closing_drops_the_queued_jobs() {
         1
     );
 }
+
+fn card(
+    s: &Setup,
+    job: nikomiru_ui::card_update::CardJob,
+) -> Result<nikomiru_ui::card_update::CardReply, String> {
+    let (tx, rx) = mpsc::channel();
+    s.anki.card(job, Box::new(move |r| tx.send(r).unwrap()));
+    rx.recv_timeout(Duration::from_secs(60)).unwrap()
+}
+
+fn found(
+    s: &Setup,
+    target: nikomiru_ui::card_update::CardTarget,
+) -> Result<nikomiru_ui::card_update::CardFound, String> {
+    use nikomiru_ui::card_update::{CardJob, CardReply};
+    match card(s, CardJob::Find(target))? {
+        CardReply::Found(found) => Ok(found),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A change of the `parts` of the note `found`, with another line.
+fn change(
+    s: &Setup,
+    mut found: nikomiru_ui::card_update::CardFound,
+    parts: &[nikomiru_ui::card_update::Part],
+    append: bool,
+) -> nikomiru_ui::card_update::CardJob {
+    use nikomiru_ui::card_update::{CardJob, CardUpdate, Part};
+    found.fields.retain(|f| parts.contains(&f.part));
+    let mut r = request("av_basic.mkv", Some(1), CardAction::Add);
+    r.sentence = "寿司を食べる\n<次>".into();
+    r.clip = Some((4_880, 5_700));
+    let update = CardUpdate {
+        card: found,
+        append,
+        request: r,
+    };
+    let frame = parts.contains(&Part::Picture).then(|| frame(s));
+    CardJob::Update(Box::new(update), frame)
+}
+
+// T-ANK-056: a card made elsewhere, selected in Anki's browser: only the
+// fields asked for change, and undo gives back exactly what was there
+#[test]
+#[ignore = "L4: needs `cargo xtask fixtures`"]
+fn a_part_of_a_card_is_made_again_and_undone() {
+    use nikomiru_ui::card_update::{CardJob, CardReply, CardTarget, Part};
+    let s = setup(|_| {});
+    let made = mine(&s, request("av_basic.mkv", Some(1), CardAction::Add)).unwrap();
+    let other = {
+        let mut c = s.fake.collection();
+        let mut note = c.notes[0].clone();
+        note.id = made.note_id + 7;
+        note.tags = vec!["elsewhere".into()];
+        for (name, value) in &mut note.fields {
+            match name.as_str() {
+                "SentenceAudio" => *value = "[sound:theirs.mp3]".into(),
+                "Picture" => *value = "<img src=\"theirs.png\">".into(),
+                _ => {}
+            }
+        }
+        c.notes.push(note.clone());
+        c.media.insert("theirs.mp3".into(), vec![1]);
+        c.selected = vec![note.id];
+        note
+    };
+    let before = s.fake.collection().clone();
+    let card_now = found(&s, CardTarget::Selected).unwrap();
+    assert_eq!(card_now.note_id, other.id);
+    assert_eq!(card_now.word, "食べる");
+    for part in Part::ALL {
+        assert!(card_now.fields.iter().any(|f| f.part == part), "{part:?}");
+    }
+    let CardReply::Changed(done) =
+        card(&s, change(&s, card_now.clone(), &[Part::Audio], false)).unwrap()
+    else {
+        panic!()
+    };
+    {
+        let c = s.fake.collection();
+        assert_eq!(c.notes[0], before.notes[0], "the last card made is not it");
+        let now = &c.notes[1];
+        assert_eq!(now.tags, other.tags);
+        for ((name, now), (_, was)) in now.fields.iter().zip(&other.fields) {
+            if name == "SentenceAudio" {
+                assert!(now.starts_with("[sound:") && now != was, "{now}");
+            } else {
+                assert_eq!(now, was, "{name}");
+            }
+        }
+        assert_eq!(c.media.len(), before.media.len() + 1);
+        assert!(c.media.contains_key("theirs.mp3"));
+        // Anki's browser left the note while it was written, then came back
+        assert_eq!(c.browsed, ["nid:0", &format!("nid:{}", other.id)]);
+    }
+    assert!(matches!(
+        card(&s, CardJob::Undo(Box::new(done))).unwrap(),
+        CardReply::Undone
+    ));
+    assert_eq!(s.fake.collection().notes, before.notes);
+    assert_eq!(s.fake.collection().media, before.media);
+
+    // the sentence and the picture, after what is there
+    let CardReply::Changed(done) = card(
+        &s,
+        change(&s, card_now, &[Part::Sentence, Part::Picture], true),
+    )
+    .unwrap() else {
+        panic!()
+    };
+    let value = |name: &str| {
+        let c = s.fake.collection();
+        let field = c.notes[1].fields.iter().find(|(n, _)| n == name);
+        field.unwrap().1.clone()
+    };
+    assert!(
+        value("Sentence").ends_with("<br>寿司を<b>食べる</b><br>&lt;次&gt;"),
+        "{}",
+        value("Sentence")
+    );
+    assert!(
+        value("Picture").starts_with("<img src=\"theirs.png\"><br><img src="),
+        "{}",
+        value("Picture")
+    );
+    assert_eq!(value("SentenceAudio"), "[sound:theirs.mp3]");
+
+    // edited in Anki since: undo writes nothing
+    s.fake.collection().notes[1].fields[0].1 = "別".into();
+    for (name, v) in &mut s.fake.collection().notes[1].fields {
+        if name == "Sentence" {
+            *v = "mine".into();
+        }
+    }
+    let now = s.fake.collection().clone();
+    let refused = card(&s, CardJob::Undo(Box::new(done))).unwrap_err();
+    assert!(refused.contains("changed in Anki"), "{refused}");
+    assert_eq!(s.fake.collection().notes, now.notes);
+    assert_eq!(s.fake.collection().media, now.media);
+}
+
+// T-ANK-056: never the wrong note, and a failure leaves things as they were
+#[test]
+#[ignore = "L4: needs `cargo xtask fixtures`"]
+fn a_card_is_not_changed_unless_it_is_the_one_shown() {
+    use nikomiru_ui::card_update::{CardReply, CardTarget, Part};
+    let s = setup(|_| {});
+    let failed = found(&s, CardTarget::Selected).unwrap_err();
+    assert!(failed.contains("Select one card"), "{failed}");
+    let made = mine(&s, request("av_basic.mkv", Some(1), CardAction::Add)).unwrap();
+    s.fake.collection().selected = vec![1, 2];
+    let failed = found(&s, CardTarget::Selected).unwrap_err();
+    assert!(failed.contains("2 cards"), "{failed}");
+    s.fake.collection().selected.clear();
+    s.fake.on(
+        "guiSelectedNotes",
+        Behaviour::Json(json!({"result": null, "error": "unsupported action"})),
+    );
+    let failed = found(&s, CardTarget::Selected).unwrap_err();
+    assert!(failed.contains("cannot tell"), "{failed}");
+
+    // changed between the preview and the write
+    let shown = found(&s, CardTarget::Last(made.note_id)).unwrap();
+    for (name, v) in &mut s.fake.collection().notes[0].fields {
+        if name == "SentenceAudio" {
+            *v = "edited".into();
+        }
+    }
+    let before = s.fake.collection().clone();
+    let failed = card(&s, change(&s, shown, &[Part::Audio], false)).unwrap_err();
+    assert!(failed.contains("changed in Anki"), "{failed}");
+    assert_eq!(s.fake.collection().notes, before.notes);
+    assert_eq!(s.fake.collection().media, before.media, "its media go");
+
+    // refused by Anki: as it was
+    let shown = found(&s, CardTarget::Last(made.note_id)).unwrap();
+    s.fake.on(
+        "updateNoteFields",
+        Behaviour::Json(json!({"result": null, "error": "no"})),
+    );
+    card(&s, change(&s, shown.clone(), &[Part::Audio], false)).unwrap_err();
+    assert_eq!(s.fake.collection().notes, before.notes);
+    assert_eq!(s.fake.collection().media, before.media);
+
+    // the answer is lost and the fields are written: seen in the note
+    s.fake.on("updateNoteFields", Behaviour::ApplyThenClose);
+    s.fake.on("updateNoteFields", Behaviour::ApplyThenClose);
+    let done = card(&s, change(&s, shown, &[Part::Audio], false)).unwrap();
+    assert!(matches!(done, CardReply::Changed(_)), "{done:?}");
+
+    // a note type without such fields
+    let id = {
+        let mut c = s.fake.collection();
+        let mut note = c.notes[0].clone();
+        note.id += 1;
+        note.model = "Basic".into();
+        note.fields = vec![("Front".into(), "a".into()), ("Back".into(), "b".into())];
+        c.notes.push(note.clone());
+        note.id
+    };
+    let failed = found(&s, CardTarget::Last(id)).unwrap_err();
+    assert!(failed.contains("Basic"), "{failed}");
+    let failed = found(&s, CardTarget::Last(id + 1)).unwrap_err();
+    assert!(!failed.is_empty());
+}

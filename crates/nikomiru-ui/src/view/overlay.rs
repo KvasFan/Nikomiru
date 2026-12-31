@@ -1592,6 +1592,7 @@ mod tests {
                 encoding: None,
                 fonts: Vec::new(),
                 edit_key: None,
+                sections: Vec::new(),
             },
         );
         subs.update(at_ms);

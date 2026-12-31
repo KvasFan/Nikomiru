@@ -13,6 +13,7 @@
 pub mod batch_mining;
 pub mod book_scores;
 pub mod books;
+pub mod card_update;
 pub mod catalog;
 pub mod cloze;
 pub mod condense;
@@ -51,6 +52,7 @@ pub mod session;
 pub mod setup;
 pub mod shortcut_maps;
 pub mod shortcuts;
+pub mod skip;
 pub mod study;
 pub mod study_presets;
 pub mod subtitles;

@@ -74,6 +74,8 @@ pub enum MenuItem {
     AddAnyway,
     /// Deletes the last card from Anki (only on `✓↩`, ANK-054).
     Undo,
+    /// Makes some of its fields again (only on `✓↩`, ANK-056).
+    Update,
 }
 
 impl MenuItem {
@@ -82,6 +84,7 @@ impl MenuItem {
         match state {
             CardState::Last(_) => &[
                 MenuItem::Overwrite,
+                MenuItem::Update,
                 MenuItem::OpenInAnki,
                 MenuItem::AddAnyway,
                 MenuItem::Undo,
@@ -99,6 +102,7 @@ impl MenuItem {
             MenuItem::OpenInAnki => "card-open-in-anki",
             MenuItem::AddAnyway => "card-add-anyway",
             MenuItem::Undo => "card-undo",
+            MenuItem::Update => "card-update",
         }
     }
 
@@ -109,6 +113,7 @@ impl MenuItem {
             MenuItem::OpenInAnki => "open-in-anki",
             MenuItem::AddAnyway => "add-anyway",
             MenuItem::Undo => "undo",
+            MenuItem::Update => "update",
         }
     }
 
@@ -119,6 +124,7 @@ impl MenuItem {
             MenuItem::OpenInAnki,
             MenuItem::AddAnyway,
             MenuItem::Undo,
+            MenuItem::Update,
         ]
         .into_iter()
         .find(|m| m.name() == name)
@@ -540,6 +546,12 @@ pub trait AnkiService: Send {
         done(Err(String::new()));
     }
 
+    /// Finds, changes in part or restores a card (ANK-056).
+    fn card(&self, job: crate::card_update::CardJob, done: crate::card_update::CardDone) {
+        let _ = job;
+        done(Err(String::new()));
+    }
+
     /// Reads what the AnkiConnect of `config` has (ANK-006): the connection
     /// test of the settings.
     fn refresh(&self, config: AnkiConfig, done: Box<dyn FnOnce(Result<AnkiLists, String>) + Send>);
@@ -632,6 +644,8 @@ pub enum AnkiJob {
     Browse(BrowseTarget),
     /// Delete the last card from Anki (ANK-054).
     Undo(u64),
+    /// A card changed in part (ANK-056), with the question's number.
+    Card(u64, crate::card_update::CardJob),
     /// Read what Anki has, with these settings.
     Refresh(AnkiConfig),
     /// "Create Lapis deck", with these settings.
