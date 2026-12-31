@@ -247,6 +247,19 @@ fn subtitle_menu(ui: &mut egui::Ui, s: &Session, view: &mut View, out: &mut Vec<
         out.push(Command::AlignSubtitles);
         ui.close();
     }
+    // SUB-064
+    if ui
+        .add_enabled(
+            s.sections_ready(),
+            egui::Button::selectable(s.sections_open, tr("subtitle-align-sections")),
+        )
+        .clicked()
+    {
+        out.push(Command::Sections(crate::ui::SectionsCommand::Open(
+            !s.sections_open,
+        )));
+        ui.close();
+    }
     if ui
         .selectable_label(s.subs.disabled, format!("{}  (V)", tr("subtitles-disable")))
         .clicked()

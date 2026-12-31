@@ -316,7 +316,7 @@ pub enum Inbound {
         /// Asked automatically.
         automatic: bool,
         /// The offset found, or why not.
-        result: Result<nikomiru_subs::align::AlignResult, String>,
+        result: Result<crate::subtitles::AlignAnswer, String>,
     },
     /// The options mpv refused when they were set now: name and reason.
     OptionsApplied(Vec<(String, String)>),
@@ -480,6 +480,27 @@ pub struct Key {
     pub pressed: bool,
     /// An automatic repeat of a held key.
     pub repeat: bool,
+}
+
+/// What the window of the subtitle's sections asks (SUB-064).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SectionsCommand {
+    /// Open or close it.
+    Open(bool),
+    /// Look for them in the audio.
+    Find,
+    /// A new one from the current line.
+    Split,
+    /// The offset of one, in milliseconds.
+    Offset(usize, i64),
+    /// One joined to the one before.
+    Remove(usize),
+    /// Play from its first line.
+    GoTo(usize),
+    /// Keep them in the library.
+    Keep,
+    /// The file's times again.
+    Restore,
 }
 
 /// What a click or a drag in the view asks for. The view only reads the
@@ -1012,6 +1033,8 @@ pub(crate) enum Command {
     ),
     /// "Align with the audio" (SUB-018).
     AlignSubtitles,
+    /// The sections of the subtitles (SUB-064).
+    Sections(SectionsCommand),
     /// Read the speech into subtitles (SUB-062).
     SpeechGenerate,
     /// Stop reading the speech.
@@ -2432,6 +2455,7 @@ impl Ui {
             Command::AnkiSave(config) => s.anki_save(config),
             Command::LinkDismiss => s.dismiss_missing_link(),
             Command::AlignSubtitles => s.align_subtitles(false),
+            Command::Sections(command) => s.sections_command(command),
             Command::SpeechGenerate => s.speech_generate(),
             Command::SpeechCancel => s.speech_cancel(),
             Command::LineTools(open) => s.line_tools_toggle(open),
@@ -3002,6 +3026,15 @@ impl Ui {
                         line,
                         Box::new(move |result| {
                             reply(LibraryReply::SubtitleLine { restored, result })
+                        }),
+                    );
+                }
+                LibraryJob::SubtitleSections(job) => {
+                    let asked = job.clone();
+                    catalog.subtitle_sections(
+                        job,
+                        Box::new(move |result| {
+                            reply(LibraryReply::SubtitleSections(asked, result))
                         }),
                     );
                 }

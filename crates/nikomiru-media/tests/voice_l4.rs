@@ -7,9 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use nikomiru_media::voice;
 use nikomiru_media::process::{Cancel, JobError};
 use nikomiru_media::tools::{Search, probe};
+use nikomiru_media::voice;
 use nikomiru_subs::align::{AlignResult, BIN_MS, align};
 
 fn fixture(name: &str) -> PathBuf {
@@ -24,14 +24,7 @@ fn fixture(name: &str) -> PathBuf {
 fn the_tones_of_av_basic_put_its_moved_cues_back() {
     let tools = probe(&Search::from_env("")).unwrap();
     let video = fixture("av_basic.mkv");
-    let levels = voice::speech(
-        &tools.ffmpeg,
-        &video,
-        Some(1),
-        60_000,
-        &Cancel::new(),
-    )
-    .unwrap();
+    let levels = voice::speech(&tools.ffmpeg, &video, Some(1), 60_000, &Cancel::new()).unwrap();
     // 12 s of audio, loud under the cues, silent between them
     assert!((118..=122).contains(&levels.len()), "{}", levels.len());
     // the cues written 1.2 s early, then 0.7 s late
@@ -109,8 +102,16 @@ fn l7_real_episodes_with_breaks_are_aligned_in_sections() {
         let all = voice::speech(&tools.ffmpeg, video, None, 3_600_000, &Cancel::new());
         let Ok(levels) = all else { continue };
         let len = levels.len();
-        println!("{i}: {} cues, {} s, as is: {}", cues.len(), len / 10, show(&find(&cues, &levels)));
-        println!("   one offset: {:?}", align(&cues, &levels[..len.min(12_000)]));
+        println!(
+            "{i}: {} cues, {} s, as is: {}",
+            cues.len(),
+            len / 10,
+            show(&find(&cues, &levels))
+        );
+        println!(
+            "   one offset: {:?}",
+            align(&cues, &levels[..len.min(12_000)])
+        );
         // 10 s at a quarter, 70 s at three fifths
         let (a, b) = (len / 4, len * 3 / 5);
         let mut cut = levels[..a].to_vec();
@@ -134,7 +135,8 @@ fn l7_real_episodes_with_breaks_are_aligned_in_sections() {
                 .zip(&placed)
                 .filter(|((s, _), (p, _))| {
                     let bin = s / BIN_MS;
-                    let by = i64::from(bin >= a as i64) * 10_000 + i64::from(bin >= b as i64) * 70_000;
+                    let by =
+                        i64::from(bin >= a as i64) * 10_000 + i64::from(bin >= b as i64) * 70_000;
                     (p - s - by - own).abs() <= 300
                 })
                 .count();

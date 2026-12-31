@@ -242,12 +242,12 @@ fn path(sound: &Sums, spans: &[Span]) -> Vec<i64> {
     let mut jumps: Vec<(usize, Vec<bool>)> = Vec::with_capacity(spans.len());
     let best_of = |score: &[f32]| {
         let zero = shifts / 2;
-        score
-            .iter()
-            .enumerate()
-            .fold((zero, score[zero]), |b, (i, &v)| {
+        score.iter().enumerate().fold(
+            (zero, score[zero]),
+            |b, (i, &v)| {
                 if v > b.1 { (i, v) } else { b }
-            })
+            },
+        )
     };
     for (k, span) in spans.iter().enumerate() {
         let (from, top) = best_of(&score);
@@ -344,7 +344,10 @@ mod tests {
     struct Random(u64);
     impl Random {
         fn below(&mut self, n: i64) -> i64 {
-            self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
             (self.0 >> 33) as i64 % n
         }
     }
@@ -469,7 +472,10 @@ mod tests {
     fn one_offset_is_one_section_and_noise_is_none() {
         let lines = lines();
         let audio = broadcast(&lines, &[]);
-        let moved: Vec<_> = lines.iter().map(|(s, e)| (s + 42_000, e + 42_000)).collect();
+        let moved: Vec<_> = lines
+            .iter()
+            .map(|(s, e)| (s + 42_000, e + 42_000))
+            .collect();
         let sections = found(&moved, &audio);
         assert_eq!(sections.len(), 1, "{sections:?}");
         assert!((sections[0].offset_ms + 42_000).abs() <= BIN_MS);
@@ -484,7 +490,10 @@ mod tests {
                 t = end + 2 + r.below(35) as usize;
             }
             let found = find(&lines, &other);
-            assert!(matches!(found, SectionsResult::Unsure(_)), "{seed}: {found:?}");
+            assert!(
+                matches!(found, SectionsResult::Unsure(_)),
+                "{seed}: {found:?}"
+            );
         }
         assert_eq!(find(&[], &audio), SectionsResult::NoData);
         assert_eq!(find(&lines, &[-40.0; 900]), SectionsResult::NoData);

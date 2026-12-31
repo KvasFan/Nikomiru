@@ -41,6 +41,7 @@ mod prefs_page;
 mod reader_tools;
 mod recall;
 mod review_view;
+mod sections;
 mod sentence_bank;
 mod servers_page;
 mod services_page;
@@ -909,6 +910,9 @@ impl View {
         // M121…M125: the line tools, and the choice of a part of the picture
         if s.line_tools.open {
             line_tools::show(&ctx, s, &mut out);
+        }
+        if s.sections_open {
+            sections::show(&ctx, s, &mut out);
         }
         if s.line_tools.reading == crate::line_tools::Reading::Choosing {
             line_tools::choose(&ctx, s, &mut self.line_drag, &mut out);

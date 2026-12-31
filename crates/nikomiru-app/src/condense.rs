@@ -185,15 +185,21 @@ fn episode(
                 .ok_or_else(missing)?
         }
     };
-    let loaded = crate::subtitles::read_file(&subtitle, None, tr)?;
-    let mut t = Timeline::new(loaded.track.cues);
-    t.delay_ms = prefs.delay_ms.unwrap_or(0);
+    let mut loaded = crate::subtitles::read_file(&subtitle, None, tr)?;
+    crate::subtitles::own_changes(&mut loaded, Some(lib));
+    let mut subs = nikomiru_ui::subtitles::Subtitles::default();
+    subs.timeline_mut().delay_ms = prefs.delay_ms.unwrap_or(0);
+    subs.set_track(
+        nikomiru_ui::subtitles::Source::File(subtitle.clone()),
+        loaded,
+    );
+    let t = subs.timeline();
     Ok(Snapshot {
         input: path,
         stream: sound["index"].as_i64(),
         duration_ms,
         lines: lines(
-            &t,
+            t,
             i64::from(r.config.anki.audio_pad_head_ms),
             i64::from(r.config.anki.audio_pad_tail_ms),
         ),

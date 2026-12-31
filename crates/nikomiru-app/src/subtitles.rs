@@ -13,12 +13,12 @@ use std::time::Duration;
 use nikomiru_media::extract::{Extractor, Stream};
 use nikomiru_media::process::Cancel;
 use nikomiru_media::tools::{Search, Tools, ToolsError, probe};
-use nikomiru_subs::align::{ANALYSIS_MS, AlignResult, align};
+use nikomiru_subs::align::{ANALYSIS_MS, align};
 use nikomiru_subs::encoding::decode;
 use nikomiru_subs::{Format, parse};
 use nikomiru_ui::i18n::Translator;
 use nikomiru_ui::session::SubtitleSource;
-use nikomiru_ui::subtitles::{AlignRequest, Loaded, Request, Source};
+use nikomiru_ui::subtitles::{AlignAnswer, AlignRequest, Loaded, Request, Source};
 
 use crate::ocr::SharedEngine;
 use crate::platform::Iconv;
@@ -29,7 +29,7 @@ const MAX_SUBTITLE_FILE: u64 = 64 << 20;
 const MAX_PGS_STREAM: u64 = 1 << 30;
 
 type Done = Box<dyn FnOnce(Result<Loaded, String>) + Send>;
-type Aligned = Box<dyn FnOnce(Result<AlignResult, String>) + Send>;
+type Aligned = Box<dyn FnOnce(Result<AlignAnswer, String>) + Send>;
 
 enum Task {
     Configure(String),
@@ -205,6 +205,25 @@ pub fn edit_key(cues: &[nikomiru_subs::Cue]) -> String {
     format!("cues:{hex}")
 }
 
+/// Gives a text track its key and what the user keeps for it: the lines
+/// edited by hand (SUB-063), applied, and the sections (SUB-064).
+pub fn own_changes(loaded: &mut Loaded, library: Option<&nikomiru_library::Library>) {
+    let key = edit_key(&loaded.track.cues);
+    if let Some(library) = library {
+        match library.subtitle_edits(&key) {
+            Ok(edits) => {
+                nikomiru_ui::subtitles::apply_edits(&mut loaded.track.cues, &edits);
+            }
+            Err(e) => tracing::warn!("subtitle edits: {e}"),
+        }
+        match library.subtitle_sections(&key) {
+            Ok(sections) => loaded.sections = sections,
+            Err(e) => tracing::warn!("subtitle sections: {e}"),
+        }
+    }
+    loaded.edit_key = Some(key);
+}
+
 /// The format of a subtitle file from its extension (SRT if unknown).
 fn format_of(path: &Path) -> Format {
     path.extension()
@@ -242,6 +261,7 @@ pub fn read_file(
         encoding: Some(decoded.encoding),
         fonts: Vec::new(),
         edit_key: None,
+        sections: Vec::new(),
     })
 }
 
@@ -282,16 +302,7 @@ impl Worker {
         if matches!(request.source, Source::File(_) | Source::Embedded { .. })
             && !request.source.is_graphic_read()
         {
-            let key = edit_key(&loaded.track.cues);
-            if let Some(library) = &self.library {
-                match library.subtitle_edits(&key) {
-                    Ok(edits) => {
-                        nikomiru_ui::subtitles::apply_edits(&mut loaded.track.cues, &edits);
-                    }
-                    Err(e) => tracing::warn!("subtitle edits: {e}"),
-                }
-            }
-            loaded.edit_key = Some(key);
+            own_changes(&mut loaded, self.library.as_deref());
         }
         Ok(loaded)
     }
@@ -535,6 +546,7 @@ impl Worker {
                         encoding: None,
                         fonts: Vec::new(),
                         edit_key: None,
+                        sections: Vec::new(),
                     },
                     done,
                     total,
@@ -577,8 +589,9 @@ impl Worker {
         nikomiru_subs::vobsub::palette(&String::from_utf8_lossy(&data))
     }
 
-    /// The offset of the cues against the audio of the first 20 minutes.
-    fn align(&mut self, request: &AlignRequest, cancel: &Cancel) -> Result<AlignResult, String> {
+    /// The offset of the cues against the audio of the first 20 minutes, or
+    /// in sections against the whole track.
+    fn align(&mut self, request: &AlignRequest, cancel: &Cancel) -> Result<AlignAnswer, String> {
         let tools = self
             .tools
             .get_or_insert_with(|| probe(&self.search))
@@ -588,11 +601,19 @@ impl Worker {
             &tools.ffmpeg,
             &request.input,
             request.stream,
-            ANALYSIS_MS,
+            if request.sections {
+                nikomiru_subs::sections::MAX_AUDIO_MS
+            } else {
+                ANALYSIS_MS
+            },
             cancel,
         )
         .map_err(|e| self.translator.error(&e))?;
-        Ok(align(&request.cues, &levels))
+        Ok(if request.sections {
+            AlignAnswer::Sections(nikomiru_subs::sections::find(&request.cues, &levels))
+        } else {
+            AlignAnswer::Offset(align(&request.cues, &levels))
+        })
     }
 
     fn extract(

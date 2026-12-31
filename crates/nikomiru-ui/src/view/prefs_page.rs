@@ -53,6 +53,7 @@ fn sample() -> crate::subtitles::Subtitles {
             encoding: None,
             fonts: Vec::new(),
             edit_key: None,
+            sections: Vec::new(),
         },
     );
     subs.update(1000);

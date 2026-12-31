@@ -2552,6 +2552,95 @@ fn subtitles_are_aligned_with_the_audio() {
     assert!(exit_status(&mut app, Duration::from_secs(15)).success());
 }
 
+// T-SUB-064: another offset from a line on, tried, kept, found at the next
+// opening, and undone
+#[test]
+#[ignore = "L6: needs kwin_wayland, dbus-daemon and `cargo xtask fixtures`"]
+fn subtitles_are_placed_in_sections() {
+    let mut desk = Desktop::start();
+    desk.write_config("[player]\nmpv_options = { ao = \"null\" }\n");
+    let srt = desk.path("cut.srt");
+    std::fs::write(
+        &srt,
+        "1\n00:00:01,000 --> 00:00:02,000\n食べました\n\n2\n00:00:03,000 --> 00:00:04,000\n日本語\n\n3\n00:00:05,000 --> 00:00:06,000\nラーメン\n",
+    )
+    .unwrap();
+    let (mut app, mut h) = desk.launch();
+    let open = |h: &mut support::Harness| {
+        h.open(&fixture("av_basic.mkv"));
+        h.wait("file-loaded");
+        h.state_until("the video's own", |s| s["subtitles"]["cues"] == 3);
+        h.cmd(serde_json::json!({ "cmd": "drop", "paths": [&srt] }));
+        h.state_until("the subtitles", |s| {
+            s["subtitles"]["source"]
+                .as_str()
+                .is_some_and(|k| k.contains("cut.srt"))
+                && s["subtitles"]["cues"] == 3
+        })
+    };
+    let sections = |h: &mut support::Harness, action: &str, index: u64, ms: i64| {
+        h.cmd(serde_json::json!({
+            "cmd": "sections", "action": action, "index": index, "ms": ms,
+        }));
+    };
+    open(&mut h);
+    h.key("Space");
+    h.paused_settled("the pause");
+    sections(&mut h, "open", 0, 0);
+    // three lines are too few to be sure of anything: nothing moves
+    sections(&mut h, "find", 0, 0);
+    let s = h.state_until("the search ended", |s| {
+        s["subtitles"]["sections_busy"] == false && s["subtitles"]["sections_open"] == true
+    });
+    assert_eq!(
+        s["subtitles"]["starts"],
+        serde_json::json!([1000, 3000, 5000])
+    );
+    // from the second line on, 1.5 s later
+    sections(&mut h, "go", 0, 0);
+    h.state_until("the first line", |s| (time_pos(s) - 1.0).abs() < 0.1);
+    h.cmd(serde_json::json!({ "cmd": "key", "code": "ArrowRight", "mods": ["Ctrl"] }));
+    h.state_until("the second line", |s| (time_pos(s) - 2.82).abs() < 0.1);
+    sections(&mut h, "split", 0, 0);
+    h.state_until("two sections", |s| {
+        s["subtitles"]["sections"] == serde_json::json!([[1000, 0], [3000, 0]])
+    });
+    sections(&mut h, "offset", 1, 1_500);
+    let s = h.state_until("moved", |s| {
+        s["subtitles"]["starts"] == serde_json::json!([1000, 4500, 6500])
+    });
+    assert_eq!(s["subtitles"]["sections_trying"], true, "{s}");
+    // only tried: an export waits
+    let out = desk.path("out.srt");
+    h.cmd(serde_json::json!({ "cmd": "subtitle-export", "path": out }));
+    h.state_until("the export refused", |s| {
+        s["toast"].as_str().is_some_and(|t| t.contains("exporting"))
+    });
+    assert!(!out.exists());
+    sections(&mut h, "keep", 0, 0);
+    h.state_until("kept", |s| s["subtitles"]["sections_trying"] == false);
+    // opened again: as kept
+    let s = open(&mut h);
+    assert_eq!(
+        s["subtitles"]["starts"],
+        serde_json::json!([1000, 4500, 6500]),
+        "{s}"
+    );
+    assert_eq!(s["subtitles"]["sections_trying"], false, "{s}");
+    sections(&mut h, "restore", 0, 0);
+    h.state_until("the originals", |s| {
+        s["subtitles"]["starts"] == serde_json::json!([1000, 3000, 5000])
+    });
+    let s = open(&mut h);
+    assert_eq!(
+        s["subtitles"]["starts"],
+        serde_json::json!([1000, 3000, 5000]),
+        "{s}"
+    );
+    h.quit();
+    assert!(exit_status(&mut app, Duration::from_secs(15)).success());
+}
+
 // T-SUB-017: a second track under the first, following its offset
 #[test]
 #[ignore = "L6: needs kwin_wayland, dbus-daemon and `cargo xtask fixtures`"]

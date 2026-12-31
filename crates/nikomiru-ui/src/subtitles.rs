@@ -8,6 +8,7 @@
 use std::path::PathBuf;
 
 use nikomiru_subs::effects::Frame;
+use nikomiru_subs::sections::{self, Section};
 use nikomiru_subs::timeline::Timeline;
 use nikomiru_subs::{AssStyle, Cue, Format, Track};
 
@@ -89,6 +90,17 @@ pub struct AlignRequest {
     pub stream: Option<i64>,
     /// The cues' start and end, in milliseconds, without the offset.
     pub cues: Vec<(i64, i64)>,
+    /// In sections, over the whole track (SUB-064).
+    pub sections: bool,
+}
+
+/// What an alignment found.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AlignAnswer {
+    /// One offset (SUB-018).
+    Offset(nikomiru_subs::align::AlignResult),
+    /// An offset a section (SUB-064).
+    Sections(nikomiru_subs::sections::SectionsResult),
 }
 
 /// A loaded track: the parsed file and the encoding that was detected.
@@ -103,6 +115,8 @@ pub struct Loaded {
     /// The key its lines edited by hand are kept under (SUB-063); `None`
     /// for a track that cannot be edited (read from pictures).
     pub edit_key: Option<String>,
+    /// The sections kept for it (SUB-064).
+    pub sections: Vec<Section>,
 }
 
 /// A line as edited by hand (SUB-063).
@@ -241,6 +255,18 @@ pub struct Shown<'a> {
     pub frame: Option<(Frame, i64)>,
 }
 
+/// The cues placed by sections (SUB-064), and what they were.
+#[derive(Debug, Clone)]
+struct Placed {
+    sections: Vec<Section>,
+    /// The cues as in the file (with the lines edited by hand).
+    file: Vec<Cue>,
+    /// The offset before, given back with the original times.
+    delay_before: i64,
+    /// The library keeps these sections.
+    kept: bool,
+}
+
 /// The subtitles of the current file.
 #[derive(Debug, Default)]
 pub struct Subtitles {
@@ -249,6 +275,8 @@ pub struct Subtitles {
     /// Processed/total graphic pictures, once the first OCR batch reports.
     pub read_progress: Option<(usize, usize)>,
     timeline: Timeline,
+    /// The sections that place the cues, if any (SUB-064).
+    placed: Option<Placed>,
     /// The video's position at the last update.
     pos_ms: i64,
     format: Option<Format>,
@@ -299,7 +327,16 @@ impl Subtitles {
     pub fn set_track(&mut self, source: Source, loaded: Loaded) {
         self.incomplete = false;
         self.read_progress = None;
-        let delay = self.timeline.delay_ms;
+        // the same subtitle read again keeps the sections being tried
+        let trying = self
+            .placed
+            .take_if(|p| !p.kept && loaded.edit_key.is_some() && loaded.edit_key == self.edit_key)
+            .map(|p| (p.sections, p.delay_before));
+        let delay = match (&trying, self.placed.take()) {
+            (Some((_, before)), _) => *before,
+            (None, Some(p)) => p.delay_before,
+            (None, None) => self.timeline.delay_ms,
+        };
         self.format = Some(loaded.track.format);
         self.styles = loaded.track.styles;
         self.play_res = loaded.track.play_res;
@@ -308,6 +345,18 @@ impl Subtitles {
         self.source = Some(source);
         self.encoding = loaded.encoding;
         self.edit_key = loaded.edit_key;
+        match trying {
+            Some((sections, _)) => {
+                self.set_sections(sections);
+            }
+            None if !loaded.sections.is_empty() => {
+                let kept = self.set_sections(loaded.sections);
+                if let Some(p) = self.placed.as_mut() {
+                    p.kept = kept;
+                }
+            }
+            None => {}
+        }
         self.active.clear();
         self.selection = None;
         self.highlight = None;
@@ -317,6 +366,7 @@ impl Subtitles {
     pub fn clear(&mut self, source: Option<Source>) {
         self.incomplete = false;
         self.read_progress = None;
+        self.placed = None;
         self.timeline = Timeline::default();
         self.timeline.delay_ms = 0;
         self.format = None;
@@ -331,24 +381,154 @@ impl Subtitles {
     }
 
     /// Replaces line `i` with `edit` (SUB-063), the lines kept in order of
-    /// time; gives its place in the file, `None` when this track cannot be
+    /// time; gives its place in the file and the edit with the file's times
+    /// (its section's offset taken away), `None` when this track cannot be
     /// edited or has no such line.
-    pub fn edit_line(&mut self, i: usize, edit: &LineEdit) -> Option<u32> {
+    pub fn edit_line(&mut self, i: usize, edit: &LineEdit) -> Option<(u32, LineEdit)> {
         if self.edit_key.is_none() || self.incomplete || !edit.is_valid() {
             return None;
         }
-        let mut cues = self.timeline.cues().to_vec();
+        let mut cues = self.file_cues().to_vec();
         let cue = cues.get_mut(i)?;
         let order = u32::try_from(cue.order).ok()?;
-        edit_cue(cue, edit);
+        let offset = self.placed.as_ref().map_or(0, |p| {
+            let list = &p.sections;
+            let own = sections::section_of(list, cue.start_ms);
+            // moved across a cut, it is in the section it lands in
+            let lands = |&k: &usize| {
+                sections::section_of(list, edit.start_ms - list[k].offset_ms) == Some(k)
+            };
+            own.filter(lands)
+                .or_else(|| (0..list.len()).find(lands))
+                .or(own)
+                .map_or(0, |k| list[k].offset_ms)
+        });
+        let edit = LineEdit {
+            start_ms: edit.start_ms - offset,
+            end_ms: edit.end_ms - offset,
+            text: edit.text.clone(),
+        };
+        if !edit.is_valid() {
+            return None;
+        }
+        edit_cue(cue, &edit);
         cues.sort_by_key(|c| (c.start_ms, c.order));
-        let delay = self.timeline.delay_ms;
-        self.timeline = Timeline::new(cues);
-        self.timeline.delay_ms = delay;
+        match &mut self.placed {
+            Some(p) => {
+                p.file = cues;
+                self.place();
+            }
+            None => self.replace_cues(cues),
+        }
         self.active.clear();
         self.selection = None;
         self.highlight = None;
-        Some(order)
+        Some((order, edit))
+    }
+
+    /// The cues replaced, with the same offset.
+    fn replace_cues(&mut self, cues: Vec<Cue>) {
+        let delay = self.timeline.delay_ms;
+        self.timeline = Timeline::new(cues);
+        self.timeline.delay_ms = delay;
+    }
+
+    /// The cues as in the file, without what sections do to their times.
+    pub fn file_cues(&self) -> &[Cue] {
+        self.placed
+            .as_ref()
+            .map_or(self.timeline.cues(), |p| &p.file)
+    }
+
+    /// The times of the cues as in the file.
+    pub fn file_times(&self) -> Vec<(i64, i64)> {
+        self.file_cues()
+            .iter()
+            .map(|c| (c.start_ms, c.end_ms))
+            .collect()
+    }
+
+    /// The sections that place the cues (SUB-064); none: as in the file.
+    pub fn sections(&self) -> &[Section] {
+        self.placed.as_ref().map_or(&[], |p| &p.sections)
+    }
+
+    /// Whether the times shown are only being tried: placed by sections the
+    /// library does not keep.
+    pub fn trying_sections(&self) -> bool {
+        self.placed.as_ref().is_some_and(|p| !p.kept)
+    }
+
+    /// Places the cues by `sections`, which already count the offset (it
+    /// goes to zero); with none, the file's times and the offset before are
+    /// back. The cues keep their indices. `false` when they are not valid.
+    pub fn set_sections(&mut self, sections: Vec<Section>) -> bool {
+        if !sections::valid(&sections) {
+            return false;
+        }
+        if sections.is_empty() {
+            if let Some(p) = self.placed.take() {
+                self.timeline = Timeline::new(p.file);
+                self.timeline.delay_ms = p.delay_before;
+            }
+            return true;
+        }
+        let kept = self
+            .placed
+            .as_ref()
+            .is_some_and(|p| p.kept && p.sections == sections);
+        let (file, delay_before) = match self.placed.take() {
+            Some(p) => (p.file, p.delay_before),
+            None => (self.timeline.cues().to_vec(), self.timeline.delay_ms),
+        };
+        self.placed = Some(Placed {
+            sections,
+            file,
+            delay_before,
+            kept,
+        });
+        self.place();
+        true
+    }
+
+    /// The library keeps `sections` for this subtitle, if they are still its.
+    pub fn sections_kept(&mut self, key: &str, sections: &[Section]) {
+        if self.edit_key.as_deref() == Some(key)
+            && let Some(p) = &mut self.placed
+            && p.sections == sections
+        {
+            p.kept = true;
+        }
+    }
+
+    /// The offset moved by hand goes into every section.
+    pub fn fold_delay(&mut self) {
+        let by = self.timeline.delay_ms;
+        if by == 0 {
+            return;
+        }
+        let Some(p) = &mut self.placed else {
+            return;
+        };
+        for s in &mut p.sections {
+            s.offset_ms = s.offset_ms.saturating_add(by);
+        }
+        p.kept = false;
+        self.place();
+    }
+
+    /// The file's cues where the sections put them, without an offset.
+    fn place(&mut self) {
+        let Some(p) = &self.placed else {
+            return;
+        };
+        let times: Vec<(i64, i64)> = p.file.iter().map(|c| (c.start_ms, c.end_ms)).collect();
+        let mut cues = p.file.clone();
+        for (cue, (start, end)) in cues.iter_mut().zip(sections::place(&times, &p.sections)) {
+            cue.start_ms = start;
+            cue.end_ms = end;
+        }
+        self.timeline = Timeline::new(cues);
     }
 
     /// Updates the active cues; returns the cues that just appeared.
@@ -602,7 +782,72 @@ mod tests {
             encoding: Some("UTF-8".into()),
             fonts: Vec::new(),
             edit_key: None,
+            sections: Vec::new(),
         }
+    }
+
+    // T-SUB-064
+    #[test]
+    fn sections_place_the_cues_and_the_originals_come_back() {
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\n一\n\n2\n00:00:03,000 --> 00:00:04,000\n二\n\n3\n00:00:05,000 --> 00:00:06,000\n三\n";
+        let section = |from_ms, offset_ms| Section { from_ms, offset_ms };
+        let starts = |s: &Subtitles| -> Vec<i64> {
+            s.timeline().cues().iter().map(|c| c.start_ms).collect()
+        };
+        let read = |sections: Vec<Section>| Loaded {
+            edit_key: Some("cues:k".into()),
+            sections,
+            ..loaded(srt, Format::Srt)
+        };
+        let file = || Source::File("a.srt".into());
+        let mut s = Subtitles::default();
+        s.set_track(file(), read(Vec::new()));
+        s.timeline_mut().delay_ms = 250;
+        let two = vec![section(1_000, 500), section(3_000, 10_000)];
+        assert!(s.set_sections(two.clone()));
+        assert_eq!(starts(&s), [1_500, 13_000, 15_000]);
+        assert_eq!(s.timeline().delay_ms, 0, "the sections count it");
+        assert!(s.trying_sections());
+        assert_eq!(s.file_times()[1], (3_000, 4_000));
+        // an offset by hand goes into the sections
+        s.timeline_mut().delay_ms = 100;
+        s.fold_delay();
+        assert_eq!(s.sections(), [section(1_000, 600), section(3_000, 10_100)]);
+        assert_eq!(starts(&s), [1_600, 13_100, 15_100]);
+        // a line is edited with the times shown, and kept with the file's
+        let edit = LineEdit {
+            start_ms: 13_200,
+            end_ms: 14_000,
+            text: "に".into(),
+        };
+        let (_, kept) = s.edit_line(1, &edit).unwrap();
+        assert_eq!((kept.start_ms, kept.end_ms), (3_100, 3_900));
+        assert_eq!(starts(&s), [1_600, 13_200, 15_100]);
+        // read again, they are still being tried
+        s.set_track(file(), read(Vec::new()));
+        assert_eq!(s.sections().len(), 2);
+        assert!(s.trying_sections());
+        // kept, then changed: tried again
+        s.sections_kept("other", &s.sections().to_vec());
+        assert!(s.trying_sections());
+        s.sections_kept("cues:k", &s.sections().to_vec());
+        assert!(!s.trying_sections());
+        s.set_sections(two.clone());
+        assert!(s.trying_sections());
+        // the originals, with the offset they had
+        s.set_sections(Vec::new());
+        assert_eq!(starts(&s), [1_000, 3_000, 5_000]);
+        assert_eq!(s.timeline().delay_ms, 250);
+        assert!(!s.trying_sections());
+        // loaded with sections kept; another track does not take them
+        s.set_track(file(), read(two));
+        assert_eq!(starts(&s), [1_500, 13_000, 15_000]);
+        assert!(!s.trying_sections());
+        s.set_track(file(), loaded(srt, Format::Srt));
+        assert_eq!(starts(&s), [1_000, 3_000, 5_000]);
+        assert_eq!(s.timeline().delay_ms, 250);
+        // refused: out of order
+        assert!(!s.set_sections(vec![section(2, 0), section(1, 0)]));
     }
 
     // T-SUB-063
@@ -667,7 +912,7 @@ mod tests {
         s.set_track(Source::File("a.srt".into()), keyed);
         s.timeline_mut().delay_ms = 250;
         let first = s.timeline().cues()[2].order as u32;
-        assert_eq!(s.edit_line(2, &edit), Some(first));
+        assert_eq!(s.edit_line(2, &edit), Some((first, edit.clone())));
         let cues = s.timeline().cues();
         assert_eq!((cues[0].plain_text.as_str(), cues[0].start_ms), ("ゼロ", 0));
         assert!(cues[0].markup.runs.is_empty());

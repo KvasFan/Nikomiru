@@ -170,7 +170,7 @@ pub trait SubtitleSource: Send {
     fn align(
         &self,
         request: crate::subtitles::AlignRequest,
-        done: Box<dyn FnOnce(Result<nikomiru_subs::align::AlignResult, String>) + Send>,
+        done: Box<dyn FnOnce(Result<crate::subtitles::AlignAnswer, String>) + Send>,
     );
 }
 
@@ -605,6 +605,10 @@ pub struct Session {
     pub line_tools: crate::line_tools::LineTools,
     /// The cue in the line tools, for its lookups.
     line_cue: Option<usize>,
+    /// The window of the subtitle's sections is open (SUB-064).
+    pub sections_open: bool,
+    /// They are being looked for in the audio.
+    pub sections_busy: bool,
     line_jobs: Vec<line_session::LineJob>,
     /// The speech being read into subtitles, and its percentage (SUB-062).
     speech: Option<Option<u8>>,
@@ -998,6 +1002,8 @@ impl Session {
             update_jobs: Vec::new(),
             line_tools: Default::default(),
             line_cue: None,
+            sections_open: false,
+            sections_busy: false,
             line_jobs: Vec::new(),
             speech: None,
             shader_job: None,
@@ -3621,6 +3627,7 @@ impl Session {
                 self.toasts.push(self.tr("subtitle-line-invalid", &[]));
             }
             LibraryReply::SubtitleLine { result: Err(e), .. } => self.toasts.push(e),
+            LibraryReply::SubtitleSections(job, result) => self.sections_saved(&job, result),
             // a cover that cannot be made: the card keeps its placeholder
             LibraryReply::Cover(id, Err(e)) => tracing::debug!("cover of series {id}: {e}"),
             LibraryReply::Home(Err(e))
@@ -4983,14 +4990,18 @@ impl Session {
         else {
             return;
         };
+        let mut edit_kept = None;
         if let Some(edit) = &edit {
-            if self.subs.edit_line(cue, edit).is_none() {
+            // SUB-064: kept with the file's times
+            let Some((_, kept)) = self.subs.edit_line(cue, edit) else {
                 self.toasts.push(self.tr("subtitle-line-invalid", &[]));
                 return;
-            }
+            };
+            edit_kept = Some(kept);
             self.subs.update((self.view.time_pos * 1000.0) as i64);
             self.cues_changed();
         }
+        let edit = edit_kept;
         self.library_jobs
             .push(crate::catalog::LibraryJob::SubtitleLine(
                 crate::catalog::SubtitleLine { key, order, edit },
@@ -5582,21 +5593,25 @@ impl Session {
     /// Aligns the subtitles shown with the audio (SUB-018): asked from the
     /// menu, or `automatic`ally after downloaded subtitles load.
     pub fn align_subtitles(&mut self, automatic: bool) {
-        let Some(video) = self.current.as_ref().map(|c| c.path.clone()) else {
+        // SUB-064: placed already
+        if automatic && !self.subs.sections().is_empty() {
             return;
+        }
+        self.push_align(automatic, false);
+    }
+
+    /// Asks for an alignment, with one offset or in `sections`; `false` when
+    /// there is nothing to align.
+    fn push_align(&mut self, automatic: bool, sections: bool) -> bool {
+        let Some(video) = self.current.as_ref().map(|c| c.path.clone()) else {
+            return false;
         };
-        let cues: Vec<(i64, i64)> = self
-            .subs
-            .timeline()
-            .cues()
-            .iter()
-            .map(|c| (c.start_ms, c.end_ms))
-            .collect();
+        let cues = self.subs.file_times();
         if cues.is_empty() {
             if !automatic {
                 self.toasts.push(self.tr("toast-sub-align-none", &[]));
             }
-            return;
+            return false;
         }
         let (input, stream) = self.audio_source(&video);
         if !automatic {
@@ -5609,8 +5624,10 @@ impl Session {
                 input,
                 stream,
                 cues,
+                sections,
             },
         ));
+        true
     }
 
     /// The alignments to start, taken by the UI layer.
@@ -5622,7 +5639,7 @@ impl Session {
     pub fn start_align(
         &self,
         request: crate::subtitles::AlignRequest,
-        done: Box<dyn FnOnce(Result<nikomiru_subs::align::AlignResult, String>) + Send>,
+        done: Box<dyn FnOnce(Result<crate::subtitles::AlignAnswer, String>) + Send>,
     ) {
         self.services.subtitle_source.align(request, done);
     }
@@ -5633,16 +5650,26 @@ impl Session {
         &mut self,
         generation: u64,
         automatic: bool,
-        result: Result<nikomiru_subs::align::AlignResult, String>,
+        result: Result<crate::subtitles::AlignAnswer, String>,
     ) {
+        use crate::subtitles::AlignAnswer;
         use nikomiru_subs::align::AlignResult;
         if generation != self.sub_generation {
             return;
         }
+        let result = match result {
+            Ok(AlignAnswer::Sections(found)) => return self.sections_found(found),
+            Ok(AlignAnswer::Offset(found)) => Ok(found),
+            Err(e) => {
+                self.sections_busy = false;
+                Err(e)
+            }
+        };
         let percent = |c: f64| format!("{:.0}", (c * 100.0).max(0.0));
         match result {
             Ok(AlignResult::Aligned(a)) => {
                 tracing::info!("aligned with the audio: {a:?}");
+                self.subs.set_sections(Vec::new());
                 self.subs.timeline_mut().delay_ms = a.offset_ms;
                 self.subs.update((self.view.time_pos * 1000.0) as i64);
                 self.update_secondary();
@@ -6491,9 +6518,11 @@ impl Session {
         self.secondary.clear(None);
         self.secondary_generation += 1;
         self.subs.clear(None);
+        self.sections_open = false;
         self.sub_sources.clear();
         self.sub_tracks.clear();
         self.sub_generation += 1;
+        self.sections_busy = false;
         self.sub_loads.clear();
         self.sub_auto_done = false;
         self.cues_changed();
@@ -6638,6 +6667,7 @@ impl Session {
         // as it did for a file dropped before mpv listed its tracks (SUB-008)
         self.sub_auto_done = true;
         self.sub_generation += 1;
+        self.sections_busy = false;
         self.sub_loads.clear();
         match &source {
             Source::Bitmap(id) => {
@@ -6980,6 +7010,7 @@ impl Session {
         if key == "off" {
             self.services.subtitle_source.cancel(false);
             self.sub_generation += 1;
+            self.sections_busy = false;
             let _ = self.services.player.show_bitmap_subtitles(None);
             self.subs.clear(None);
             self.cues_changed();
@@ -7013,6 +7044,18 @@ impl Session {
     /// The secondary subtitle follows the main one's offset (SUB-017).
     fn update_secondary(&mut self) {
         let delay = self.subs.timeline().delay_ms;
+        // SUB-064: sections it does not have of its own, when both are files
+        // (a track of the video is on the video's time already)
+        let own = !self.secondary.sections().is_empty() && !self.secondary.trying_sections();
+        if !own {
+            let sections = match (&self.subs.source, &self.secondary.source) {
+                (Some(Source::File(_)), Some(Source::File(_))) => self.subs.sections().to_vec(),
+                _ => Vec::new(),
+            };
+            if sections != self.secondary.sections() {
+                self.secondary.set_sections(sections);
+            }
+        }
         self.secondary.timeline_mut().delay_ms = delay;
         self.secondary.update((self.view.time_pos * 1000.0) as i64);
     }
@@ -7148,7 +7191,9 @@ impl Session {
 
     fn after_delay_change(&mut self, delay_ms: i64) {
         self.end_replay();
-        self.remember(nikomiru_library::policy::Remember::Delay(delay_ms));
+        if !self.fold_delay_in_sections() {
+            self.remember(nikomiru_library::policy::Remember::Delay(delay_ms));
+        }
         self.subs.update((self.view.time_pos * 1000.0) as i64);
         self.update_secondary();
         self.sub_list_version += 1;
@@ -9563,6 +9608,9 @@ impl Session {
     /// Freeze plain text and delay before the native save dialog.
     pub fn subtitle_export_prepare(&mut self) -> bool {
         self.subtitle_export = None;
+        if self.exports_wait_for_sections() {
+            return false;
+        }
         match crate::subtitle_export::srt(
             self.subs.timeline().cues(),
             self.subs.timeline().delay_ms,
@@ -9587,7 +9635,7 @@ impl Session {
         format: crate::subtitle_export::ExportFormat,
     ) -> bool {
         self.subtitle_export = None;
-        if version != self.sub_list_version {
+        if version != self.sub_list_version || self.exports_wait_for_sections() {
             return false;
         }
         match crate::subtitle_export::render(
@@ -9692,6 +9740,9 @@ impl Session {
     ) -> bool {
         self.concordance_export = None;
         if version != self.sub_list_version || self.subs.incomplete || !self.word_colors_on() {
+            return false;
+        }
+        if self.exports_wait_for_sections() {
             return false;
         }
         match crate::word_export::concordance_tsv(
@@ -10533,6 +10584,9 @@ mod reader_session;
 
 #[path = "session_line.rs"]
 mod line_session;
+
+#[path = "session_sections.rs"]
+mod sections_session;
 
 #[path = "session_podcasts.rs"]
 pub(crate) mod podcast_session;

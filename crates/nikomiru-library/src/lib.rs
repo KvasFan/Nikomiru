@@ -36,6 +36,7 @@ pub mod series_info;
 pub mod server_items;
 pub mod stats;
 pub mod subtitle_edits;
+pub mod subtitle_sections;
 pub mod sync;
 pub mod uid;
 pub mod words;

@@ -147,7 +147,8 @@ impl Bands {
                 .chunks_exact(PER_BIN)
                 .map(|c| c.iter().sum::<f32>() / PER_BIN as f32)
                 .collect();
-            for ((sum, v), (mean, deviation)) in out.iter_mut().zip(&bins).zip(around(&bins, AROUND))
+            for ((sum, v), (mean, deviation)) in
+                out.iter_mut().zip(&bins).zip(around(&bins, AROUND))
             {
                 // silence, or a sound that never changes, says nothing
                 if deviation > 1e-3 {
@@ -362,9 +363,8 @@ mod tests {
         }
         let speech = of_samples(&samples);
         assert!((195..=200).contains(&speech.len()), "{}", speech.len());
-        let mean = |from: usize, to: usize| {
-            speech[from..to].iter().sum::<f32>() / (to - from) as f32
-        };
+        let mean =
+            |from: usize, to: usize| speech[from..to].iter().sum::<f32>() / (to - from) as f32;
         for k in 0..3 {
             let at = 50 * k;
             let (music, voice) = (mean(at + 5, at + 25), mean(at + 33, at + 47));

@@ -220,6 +220,21 @@ pub trait LibraryService: Send {
         let _ = line;
         done(Err("library unavailable".into()));
     }
+    /// Keeps the sections a subtitle is placed by, or forgets them when
+    /// there are none (SUB-064); `false` when they are refused.
+    fn subtitle_sections(&self, job: SubtitleSections, done: Done<bool>) {
+        let _ = job;
+        done(Err("library unavailable".into()));
+    }
+}
+
+/// The sections a subtitle is placed by (SUB-064); none: as in its file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubtitleSections {
+    /// The subtitle's key.
+    pub key: String,
+    /// The sections.
+    pub sections: Vec<nikomiru_subs::sections::Section>,
 }
 
 /// A subtitle line edited by hand, or back as in its file (SUB-063).
@@ -301,6 +316,8 @@ pub enum LibraryJob {
     Review(crate::review::ReviewJob, Settings),
     /// A subtitle line edited, or back as in its file (SUB-063).
     SubtitleLine(SubtitleLine),
+    /// The sections of a subtitle (SUB-064).
+    SubtitleSections(SubtitleSections),
 }
 
 /// What the library worker answers, back on the UI thread.
@@ -336,6 +353,8 @@ pub enum LibraryReply {
         /// What the library did.
         result: Result<bool, String>,
     },
+    /// The sections of a subtitle kept, refused (`false`) or not (SUB-064).
+    SubtitleSections(SubtitleSections, Result<bool, String>),
 }
 
 /// Episodes by uid, in order.

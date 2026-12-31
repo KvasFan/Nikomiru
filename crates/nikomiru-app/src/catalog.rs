@@ -64,6 +64,7 @@ enum Job {
     ExportEncounters(String, PathBuf, Done<PathBuf>),
     Review(ReviewJob, Settings, Done<Review>),
     SubtitleLine(nikomiru_ui::catalog::SubtitleLine, Done<bool>),
+    SubtitleSections(nikomiru_ui::catalog::SubtitleSections, Done<bool>),
     Condense(
         Box<nikomiru_ui::condense::Request>,
         Done<nikomiru_ui::condense::Report>,
@@ -497,6 +498,13 @@ impl Catalog {
                                 .set_subtitle_edit(&line.key, line.order, line.edit)
                                 .map_err(|e| worker.message(&e)),
                         ),
+                        Job::SubtitleSections(job, done) => done(
+                            worker
+                                .parts
+                                .library
+                                .set_subtitle_sections(&job.key, &job.sections)
+                                .map_err(|e| worker.message(&e)),
+                        ),
                     }
                 }
             });
@@ -536,6 +544,7 @@ impl Catalog {
             Some(Job::ExportCsv(_, done)) => done(Err(no)),
             Some(Job::Review(_, _, done)) => done(Err(no)),
             Some(Job::SubtitleLine(_, done)) => done(Err(no)),
+            Some(Job::SubtitleSections(_, done)) => done(Err(no)),
             None => {}
         }
     }
@@ -591,6 +600,10 @@ impl LibraryService for Catalog {
 
     fn subtitle_line(&self, line: nikomiru_ui::catalog::SubtitleLine, done: Done<bool>) {
         self.send(Job::SubtitleLine(line, done));
+    }
+
+    fn subtitle_sections(&self, job: nikomiru_ui::catalog::SubtitleSections, done: Done<bool>) {
+        self.send(Job::SubtitleSections(job, done));
     }
 
     fn review(&self, job: ReviewJob, settings: Settings, done: Done<Review>) {

@@ -521,6 +521,13 @@ pub fn state() -> Result<Value, String> {
                 "menu": s.subtitle_menu(),
                 "encoding": s.subs.encoding,
                 "delay_ms": s.subs.timeline().delay_ms,
+                "sections": s.subs.sections().iter()
+                    .map(|x| [x.from_ms, x.offset_ms]).collect::<Vec<_>>(),
+                "sections_trying": s.subs.trying_sections(),
+                "sections_open": s.sections_open,
+                "sections_busy": s.sections_busy,
+                "starts": s.subs.timeline().cues().iter().take(8)
+                    .map(|c| c.start_ms).collect::<Vec<_>>(),
                 "cues": s.subs.timeline().cues().len(),
                 "visible": visible,
                 "selected": s.subs.selection.map(|(c, o)| json!([c, o])),
@@ -1788,6 +1795,26 @@ pub fn secondary(key: Option<String>, obscure: Option<String>) -> Result<(), Str
 /// "Align with the audio" in the subtitle menu (SUB-018).
 pub fn align() -> Result<(), String> {
     call(|ui| ui.run(Command::AlignSubtitles))
+}
+
+/// The sections of the subtitles (SUB-064): `open`, `close`, `find`,
+/// `split`, `offset` (with `index` and `ms`), `remove`, `go` (with `index`),
+/// `keep` and `restore`.
+pub fn sections(action: &str, index: usize, ms: i64) -> Result<(), String> {
+    use crate::ui::SectionsCommand as S;
+    let command = match action {
+        "open" => S::Open(true),
+        "close" => S::Open(false),
+        "find" => S::Find,
+        "split" => S::Split,
+        "offset" => S::Offset(index, ms),
+        "remove" => S::Remove(index),
+        "go" => S::GoTo(index),
+        "keep" => S::Keep,
+        "restore" => S::Restore,
+        other => return Err(format!("unknown sections action {other:?}")),
+    };
+    call(move |ui| ui.run(Command::Sections(command)))
 }
 
 /// "Move the subtitles" on or off (SUB-027).
