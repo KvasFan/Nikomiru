@@ -195,6 +195,12 @@ settings-sub-word-colors-hint = Le parole non ancora note sono sottolineate in b
 settings-sub-furigana-unknown-only = Letture solo sopra le parole non note
 settings-sub-known-lines = Righe senza parole nuove
 settings-sub-pause-new-only = Pausa a fine riga solo se ha una parola nuova
+settings-line-end = Alla fine di ogni riga
+settings-line-pause = Pausa alla fine di ogni riga (Maiusc+P)
+settings-listen-first = Nascondi il testo finché la riga non è stata ascoltata una volta
+settings-line-repeats = Ripeti la riga (volte)
+settings-line-wait = Poi prosegui da solo dopo (secondi, 0 = mai)
+settings-line-end-hint = Per esercitare l'ascolto: ascolti senza testo, leggi mentre la riga si ripete, poi si prosegue. Un tasto o un clic ferma l'attesa, e così il puntatore sul testo.
 settings-sub-pitch-colors = Colora il pitch accent delle parole
 settings-sub-pitch-colors-hint = Una linea sopra ogni parola, dai dizionari di pitch installati: blu heiban, rosso atamadaka, arancione nakadaka, verde odaka, viola kifuku.
 settings-known-words = Parole note da Anki e liste di parole
@@ -1908,3 +1914,14 @@ default-player-settings = Le impostazioni del sistema sono aperte: scegli lì Ni
 default-player-by-hand = Scegli Nikomiru per i video nelle impostazioni del tuo desktop, tra le applicazioni predefinite.
 default-player-next-video = Apri un video dai tuoi file, scegli Nikomiru e poi Sempre.
 default-player-failed = Nikomiru non è potuto diventare il lettore predefinito: { $reason }
+stats-lookups = Le parole che cerchi
+stats-lookups-hint = Le parole di cui apri più spesso il significato: buone da studiare. La stessa parola entro 30 secondi conta una volta.
+stats-lookups-all = Tutte
+stats-lookups-more = Mostrane fino a 100
+stats-lookups-practice = Esercitati su queste parole
+stats-lookups-count = { $count ->
+    [one] { $count } volta
+   *[other] { $count } volte
+}
+stats-lookups-forget = Dimentica
+stats-lookups-lately = Ultimi { $n } giorni

@@ -138,7 +138,7 @@ impl Session {
         });
     }
 
-    fn position_ms(&self) -> i64 {
+    pub(super) fn position_ms(&self) -> i64 {
         (self.view.time_pos * 1000.0).round() as i64
     }
 

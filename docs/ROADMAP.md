@@ -1561,8 +1561,9 @@ Priority is a proposed order: **P1** extends subtitles/study first, **P2** broad
 | M131 | P1 / L | **Android: AnkiDroid, FFmpeg, keyring, a phone layout; manga reading.** Cards into AnkiDroid through its content provider, FFmpeg's programs built for Android, the keyring on the Android Keystore, a narrow bar and narrow settings; a balloon's unsure lines set right by the balloon read whole. | D-85, ANK-055, PLY-024 | done in development (emulator only) |
 | M132 | P1 / M | **The look of Fushi 3.** Material 3 Expressive after Fushi 3.3.0: tinted surfaces, pill-shaped controls, a tonal "chosen", a light primary action in the dark theme; the library's navigation rail (compact and expanded), larger cards and a card of what is being watched; the settings' tabs with icons; icons drawn in code. | D-86, SET-010 | done (checked by eye on the screenshots in both themes) |
 | M133 | P1 / L | **Android as the desktop.** yt-dlp, whisper.cpp and pdftotext in the APK; the on-screen keyboard, clipboard, microphone, Back, "Open with" and "Share"; every page checked on phones, folding phones, tablets and landscape screens |
-| M134 | P1 / L | **Packages for every system.** A `.deb`, an Arch package and the macOS app beside the Flatpak, the archives, Windows and Android; the default player button; one video opened from the Collection tab; "Continue watching" by the last opening | D-88, D-89, APP-004, PORT-007 | done (macOS on a runner only) |
+| M134 | P1 / L | **Packages for every system.** A `.deb`, an Arch package and the macOS app beside the Flatpak, the archives, Windows and Android; the default player button; one video opened from the Collection tab; "Continue watching" by the last opening | D-88, D-89, APP-004, PORT-007 | done (macOS written, never built: no runner obtained) |
 | M135 | P1 / L | **Sections, openings, cards in part.** Alignment by speech, and in sections for another cut of an episode; openings and endings skipped from chapters or AniSkip; the audio, picture or sentence of an existing card made again | D-90, SUB-018, SUB-064, PLY-025, ANK-056 | done |
+| M136 | P1 / M | **Listening line by line, words looked up.** At the end of each line: the text hidden the first time, the line played again, going on by itself; the words looked up most, to practise | D-91, SUB-065, KNW-063 | done |
 | M126 | P3 / L | **Live device linking.** Host on the local network, QR pairing, phone browser remote with lookups and mining on the host, then hand-off and streaming. | D-76, [ADR 0011](adr/0011-device-linking.md) | proposed, waiting for the maintainer |
 
 Suggested sequence: **M102–M109 first**, retaining the maintainer's subtitle/study priority, then M110–M117 for reading, media and platform delivery, followed by M118–M119 for customization and updates. Dependency readiness can adjust the order. M111's full-library index and M106's sentence index should share source identity/invalidation. Any new persisted data needs migration, backup and WebDAV decisions before its milestone starts. The original M1/M3/M8 and real-collection/manual exit checks remain open alongside this work.
@@ -1906,3 +1907,15 @@ Approved by the maintainer on 2026-12-31 (D-90), from a backlog of missing featu
 3. The audio, the picture or the sentence of a card already in Anki made again, with the note shown first and an undo.
 
 **Exit criteria**: T-SUB-064, T-PLY-025, T-ANK-056; the alignment measured on real episodes (`docs/qa/m135.md`); the full regression green.
+
+## M136 — Listening line by line, words looked up
+
+**Requirements**: SUB-065, KNW-063.
+
+Asked by the maintainer on 2026-12-31 (D-91), from the same backlog as M135.
+
+1. On top of the pause at the end of each line: the text only after the first listening, the line played again, playback going on by itself.
+2. The words looked up, kept apart from the words met, listed in Statistics and given to a recall round; in the backups and the sync.
+3. New cards in the order of frequency: **left out**, AnkiConnect does not allow it (D-91).
+
+**Exit criteria**: T-SUB-065, T-KNW-063; the full regression green.

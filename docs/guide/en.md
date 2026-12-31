@@ -22,7 +22,7 @@ For Debian 13, Ubuntu 24.04 and later: download `nikomiru_<version>-1_amd64.deb`
 
 ### macOS (preview)
 
-For Macs with Apple silicon and macOS 15 or later: open `nikomiru-<version>-macos-arm64.dmg` and drag Nikomiru onto Applications. The app is not signed with an Apple certificate, so macOS refuses it the first time: open System Settings → Privacy & Security and click **Open Anyway**. Command works as Ctrl in the shortcuts.
+No file is published yet. When there is one, for Macs with Apple silicon and macOS 15 or later: open `nikomiru-<version>-macos-arm64.dmg` and drag Nikomiru onto Applications. The app is not signed with an Apple certificate, so macOS refuses it the first time: open System Settings → Privacy & Security and click **Open Anyway**. Command works as Ctrl in the shortcuts.
 
 ### Flatpak
 
@@ -420,6 +420,18 @@ A subtitle made for a broadcast, or for a Blu-ray, can fit until an advertisemen
 When the video's chapters name the opening and the ending, **Skip the opening** appears over the video. Settings → General → **Openings and endings** can skip them by themselves, once each and with a button to go back, or turn this off. **Not in this video** turns it off for one video; the Chapters menu turns it on again.
 
 Many files have no such chapters. For series identified online, Settings → Subtitle services → **Ask AniSkip where the opening and ending of an episode are** asks a public database of times. It is off until you turn it on. AniSkip is told the MyAnimeList number of the series and the episode's; times measured in a file of another length are not used. Without data nothing is skipped.
+
+## Listening line by line
+
+With **Pause at the end of each line** (Shift+P) on, Settings → Subtitles → **At the end of each line** makes it a listening exercise:
+
+- **Hide the text until the line was listened to once**: the text comes when the line ends.
+- **Play the line again**: up to five times, with its text.
+- **Then go on by itself after**: up to ten seconds; 0 waits for you. Any key or click stops the wait, and so does the pointer over the text.
+
+## Words you look up
+
+Statistics → **Words you look up** lists the words whose meaning you opened most often, ever or in the last 30 days: good ones to study. The same word within 30 seconds counts once. **Practise these words** starts a recall round with those shown; **Forget** removes a word from the list. They are counted from version 2.185.0 on, for each study language, and follow the backups and the sync.
 
 ## Update a card in part
 

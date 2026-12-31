@@ -2604,7 +2604,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-android"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "nikomiru-app",
  "nikomiru-books",
@@ -2621,7 +2621,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-anki"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "insta",
  "nikomiru-anki",
@@ -2642,7 +2642,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-app"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "block2 0.6.2",
  "egui",
@@ -2696,7 +2696,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-books"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "flate2",
  "image",
@@ -2714,7 +2714,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-core"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "serde",
  "tempfile",
@@ -2725,7 +2725,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-dict"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "flate2",
  "lz4_flex",
@@ -2746,7 +2746,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-library"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -2771,7 +2771,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-media"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "insta",
  "nikomiru-core",
@@ -2785,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-ocr"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "image",
  "nikomiru-core",
@@ -2797,7 +2797,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-online"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "crc32fast",
  "ed25519-compact",
@@ -2823,7 +2823,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-player"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "libmpv2",
  "libmpv2-sys",
@@ -2836,7 +2836,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-subs"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "proptest",
  "serde",
@@ -2846,7 +2846,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-text"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "icu_normalizer",
  "proptest",
@@ -2857,7 +2857,7 @@ dependencies = [
 
 [[package]]
 name = "nikomiru-ui"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -5914,7 +5914,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "2.184.0"
+version = "2.185.0"
 dependencies = [
  "anyhow",
  "flate2",

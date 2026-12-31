@@ -14,6 +14,7 @@ use crate::books::{BOOKS, BookRecord};
 use crate::cards::{MINED_CARDS, MinedCard};
 use crate::db::{Library, LibraryError, VIDEOS, VideoRecord, db_err};
 use crate::encounters::{ENCOUNTERS, Encounters, RESETS};
+use crate::lookups::{LOOKUPS, Lookups};
 use crate::review::{REVIEW_CARDS, ReviewCard};
 use crate::review_log::{Answer, REVIEW_LOG};
 use crate::stats::{COVERAGE, CREDIT, Coverage, CueCredit, SEGMENTS, Segment};
@@ -127,6 +128,10 @@ pub struct DeviceState {
     /// Persistent per-media reset epochs; absent in older device files (KNW-023).
     #[serde(default)]
     pub encounter_resets: BTreeMap<String, u64>,
+    /// The lookups of each word, by its stored key (KNW-063): older files
+    /// have none.
+    #[serde(default)]
+    pub lookups: BTreeMap<String, Lookups>,
     /// When each video was last marked unwatched by hand, by uid (LIB-014):
     /// older files have none.
     #[serde(default)]
@@ -289,6 +294,10 @@ impl DeviceState {
         }
         // Missing and explicit zero epochs represent the same old format.
         self.encounter_resets.retain(|_, epoch| *epoch != 0);
+        // KNW-063
+        for (key, word) in &other.lookups {
+            self.lookups.entry(key.clone()).or_default().merge(word);
+        }
         // KNW-001: the newer mark of a word
         for (key, mark) in &other.words {
             match self.words.get_mut(key) {
@@ -442,6 +451,9 @@ impl Library {
             collect::<_, Encounters>(tx, ENCOUNTERS, |uid: &str, words| {
                 state.encounters.insert(uid.to_string(), words);
             })?;
+            collect::<_, Lookups>(tx, LOOKUPS, |key: &str, word| {
+                state.lookups.insert(key.to_string(), word);
+            })?;
             collect::<_, WordMark>(tx, WORD_STATUS, |key: &str, m| {
                 state.words.insert(key.to_string(), m);
             })?;
@@ -580,6 +592,15 @@ impl Library {
                 if epoch != 0 {
                     db_err!(resets.insert(uid.as_str(), postcard::to_stdvec(&epoch)?.as_slice()))?;
                 }
+            }
+            let mut lookups = db_err!(tx.open_table(LOOKUPS))?;
+            for (key, word) in &state.lookups {
+                let mut ours: Lookups = match db_err!(lookups.get(key.as_str()))? {
+                    Some(value) => postcard::from_bytes(value.value())?,
+                    None => Lookups::default(),
+                };
+                ours.merge(word);
+                db_err!(lookups.insert(key.as_str(), postcard::to_stdvec(&ours)?.as_slice()))?;
             }
             let mut unwatched = db_err!(tx.open_table(UNWATCHED))?;
             for (uid, at) in &state.unwatched {
@@ -766,6 +787,7 @@ mod tests {
                             .map(|(k, at)| (k.to_string(), at))
                             .collect(),
                         encounter_resets: BTreeMap::new(),
+                        lookups: BTreeMap::new(),
                         encounters,
                         words: words
                             .into_iter()
@@ -1218,6 +1240,35 @@ mod encounter_tests {
         old.as_object_mut().unwrap().remove("encounter_resets");
         let old: DeviceState = serde_json::from_value(old).unwrap();
         assert!(old.encounter_resets.is_empty());
+    }
+
+    // T-KNW-063: lookups join between two libraries, a forgotten word stays
+    // forgotten, and a file without them is still read
+    #[test]
+    fn lookups_sync_between_devices() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = Library::open(&dir.path().join("a.redb")).unwrap();
+        let b = Library::open(&dir.path().join("b.redb")).unwrap();
+        a.record_lookup("ja", "猫", "ねこ", "video/a", 100_000)
+            .unwrap();
+        b.record_lookup("ja", "猫", "ねこ", "book/b", 200_000)
+            .unwrap();
+        b.record_lookup("ja", "犬", "いぬ", "", 300_000).unwrap();
+        let mut both = a.export_state(1).unwrap();
+        both.merge(&b.export_state(1).unwrap());
+        for lib in [&a, &b, &a] {
+            lib.apply_state(&both).unwrap();
+            let top = lib.most_looked_up("ja", 0, 10).unwrap();
+            assert_eq!((top[0].count, top[0].media.as_str()), (2, "book/b"));
+            assert_eq!(top.len(), 2);
+        }
+        a.forget_lookups("ja", "猫", "ねこ", 400_000).unwrap();
+        b.apply_state(&a.export_state(1).unwrap()).unwrap();
+        assert_eq!(b.most_looked_up("ja", 0, 10).unwrap().len(), 1);
+        let mut old = serde_json::to_value(a.export_state(1).unwrap()).unwrap();
+        old.as_object_mut().unwrap().remove("lookups");
+        let old: DeviceState = serde_json::from_value(old).unwrap();
+        assert!(old.lookups.is_empty());
     }
 
     // T-KNW-018: actual libraries export/merge/apply encounter sets, with

@@ -686,6 +686,8 @@ pub struct Session {
     /// Where mpv stops for the pause at the end of each line, in player
     /// milliseconds (SUB-026).
     auto_pause_end: Option<i64>,
+    /// What happens at the end of each line (SUB-065).
+    listening: crate::listening::Listening,
     /// The main subtitle is being moved with the mouse (SUB-027).
     moving_subtitles: bool,
     /// Series identified whose cover is being downloaded (MET-001).
@@ -1059,6 +1061,7 @@ impl Session {
             practice: None,
             replaying: false,
             auto_pause_end: None,
+            listening: Default::default(),
             moving_subtitles: false,
             pending_identity: std::collections::HashMap::new(),
             advanced: None,
@@ -1216,6 +1219,7 @@ impl Session {
         self.end_replay();
         // `end` would stop the next file too
         self.clear_auto_pause();
+        self.listening = Default::default();
         if self.start_at.is_none() {
             // an ordinary open: no link's cue to go to
             self.link_clip = None;
@@ -1456,6 +1460,7 @@ impl Session {
                     practice.position((t * 1000.0).round() as i64);
                 }
                 let pos_ms = (t * 1000.0).round() as i64;
+                self.listening.position(pos_ms);
                 for index in self.subs.update(pos_ms) {
                     self.events.push(UiEvent::CueShown {
                         index,
@@ -1499,6 +1504,11 @@ impl Session {
                 }
                 if p {
                     self.practice_boundary();
+                } else {
+                    self.listening.touched();
+                }
+                if entered_pause {
+                    self.line_end();
                 }
                 self.controls.set_playing(!p, now);
                 // stopped at a line's end: on to the next one
@@ -1584,6 +1594,7 @@ impl Session {
             self.practice_cancel();
         }
 
+        self.line_go_on();
         // STA-004: the session saved every minute
         if let Some(save) = self.study.due_save(now.as_millis() as i64) {
             self.write_study(save);
@@ -2148,6 +2159,10 @@ impl Session {
             self.auto_pause_end = None;
             return;
         }
+        // on its way back to the start of the line that ends there (SUB-065)
+        if self.listening.returning() {
+            return;
+        }
         if !(self.services.config.subtitles.auto_pause && self.view.loaded) {
             self.clear_auto_pause();
             return;
@@ -2236,6 +2251,9 @@ impl Session {
     /// none of those shown has one (KNW-011). A line not split yet counts
     /// as having one, so that it is never hidden by mistake.
     fn main_mode(&self) -> Obscure {
+        if let Some(mode) = self.first_listening() {
+            return mode;
+        }
         let c = &self.services.config.subtitles;
         let known = Obscure::from_config(&c.known_lines);
         if !c.word_colors || known == Obscure::None {
@@ -6167,6 +6185,7 @@ impl Session {
 
     /// Runs an action (from a key or a button).
     pub fn action(&mut self, action: Action) -> UiEffect {
+        self.listening.touched();
         if self.batch.open && action == Action::Back {
             self.batch.open = false;
             return UiEffect::None;
@@ -10487,6 +10506,9 @@ impl Session {
         if self.popups.deliver(generation, reply) {
             self.sync_highlight();
             self.apply_last_card();
+            if let Some((expression, reading)) = entries.first() {
+                self.record_lookup(expression.clone(), reading.clone());
+            }
             // AUD-006: the word of the first entry, without overlapping the
             // line, which the lookup paused
             if self.services.config.word_audio.autoplay
@@ -10501,6 +10523,29 @@ impl Session {
                 });
             }
         }
+    }
+
+    /// The word a popup answered with goes in the lookups' history
+    /// (KNW-063), with the video or the book it was looked up in. The words
+    /// checked during a recall round are not counted.
+    fn record_lookup(&self, expression: String, reading: String) {
+        use crate::popup::Origin;
+        let Some(writer) = self.writer.as_ref().filter(|_| self.recall.is_none()) else {
+            return;
+        };
+        let root = self.popups.stack().first();
+        let media = match root.map(|p| &p.origin) {
+            Some(Origin::Subtitle { .. }) => self.current.as_ref().and_then(|c| c.uid.clone()),
+            Some(Origin::Book { .. }) => self.books_page.open.as_ref().map(|b| b.uid.clone()),
+            _ => None,
+        }
+        .unwrap_or_default();
+        let (language, at) = (self.study_language(), self.now_ms());
+        writer.run(move |lib| {
+            if let Err(e) = lib.record_lookup(&language, &expression, &reading, &media, at) {
+                tracing::warn!("saving a lookup: {e}");
+            }
+        });
     }
 
     /// A click on the time of a list row: playback goes to the cue.
@@ -10623,6 +10668,8 @@ mod line_session;
 #[path = "session_card.rs"]
 mod card_session;
 
+#[path = "session_listening.rs"]
+mod listening_end;
 #[path = "session_skip.rs"]
 mod skip_session;
 

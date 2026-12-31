@@ -675,6 +675,27 @@ fn subtitles(
             tr("settings-sub-pause-new-only"),
         );
     });
+    // SUB-026, SUB-065
+    section(ui, &tr("settings-line-end"));
+    ui.checkbox(&mut subs.auto_pause, tr("settings-line-pause"));
+    ui.add_enabled_ui(subs.auto_pause, |ui| {
+        ui.checkbox(&mut subs.listen_first, tr("settings-listen-first"));
+        form(ui, "settings-line-end", |ui| {
+            row(ui, &tr("settings-line-repeats"), |ui| {
+                ui.add(Slider::new(
+                    &mut subs.line_repeats,
+                    0..=nikomiru_core::config::SubtitlesConfig::MAX_LINE_REPEATS,
+                ))
+            });
+            row(ui, &tr("settings-line-wait"), |ui| {
+                ui.add(Slider::new(
+                    &mut subs.line_wait,
+                    0..=nikomiru_core::config::SubtitlesConfig::MAX_LINE_WAIT,
+                ))
+            });
+        });
+    });
+    hint(ui, &tr("settings-line-end-hint"));
     // KNW-005, KNW-006
     section(ui, &tr("settings-known-words"));
     form(ui, "settings-known-words", |ui| {

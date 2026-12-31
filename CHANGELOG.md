@@ -4,6 +4,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.185.0] - 2026-12-31
+
+Listening practice line by line, and the words you look up most (M136, D-91).
+
+### Added
+
+- **At the end of each line** (Settings → Subtitles), with the pause at the end of each line on: hide the text until the line was listened to once, play the line again up to five times, and go on by itself after a few seconds (SUB-065).
+- **Words you look up** in Statistics: the words whose meaning you opened most often, ever or in the last 30 days, with where the last time was. They can be practised in a recall round or forgotten, and they follow the backups and the sync (KNW-063).
+
+### Fixed
+
+- The notes of 2.183.0 said that the macOS app had been built and started on a GitHub runner. It had not: no run ever got a Mac, and no macOS file has been published.
+
 ## [2.184.0] - 2026-12-31
 
 Subtitles for another cut of the episode, openings and endings skipped, cards updated in part (M135, D-90).
@@ -28,7 +41,7 @@ Android as the desktop (D-87, PORT-006), a macOS app and packages for Debian and
 
 ### Added
 
-- macOS: `Nikomiru.app` for Apple silicon, macOS 15 and later, with libmpv and FFmpeg inside (PORT-007). A preview: built and started on a GitHub runner, not yet tried by hand on a Mac.
+- macOS: `Nikomiru.app` for Apple silicon, macOS 15 and later, with libmpv and FFmpeg inside (PORT-007). The code only, checked from Linux: not yet built on a Mac, and no file published.
 - A `.deb` for Debian 13, Ubuntu 24.04 and later, and a built package for Arch Linux.
 - Settings → General → **Make Nikomiru the default player**, on every system (APP-004).
 - **Open a video file…** on the Collection tab too, for one episode without its folder.

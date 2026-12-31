@@ -189,6 +189,9 @@ impl Worker {
             }
             LibraryEdit::Remove(uids) => uids.iter().try_for_each(|u| lib.remove_video(u)),
             LibraryEdit::Watched { uids, watched } => lib.set_watched(&uids, watched, self.now()),
+            LibraryEdit::ForgetLookups(expression, reading) => {
+                lib.forget_lookups(&lib.active_language(), &expression, &reading, self.now())
+            }
             LibraryEdit::ClearEncounters(uid) => lib.clear_encounters(&uid, self.now()),
             LibraryEdit::DeleteSession(id) => lib.delete_segment(id),
             LibraryEdit::Identify { id, info, cover } => {
@@ -252,6 +255,30 @@ impl Worker {
                 (uid, title, count)
             })
             .collect();
+        // KNW-063
+        let since = self.now() - nikomiru_ui::catalog::LOOKUP_DAYS * 86_400_000;
+        let books = lib.books().map_err(e)?;
+        let lookups = lib
+            .most_looked_up(
+                &lib.active_language(),
+                since,
+                nikomiru_ui::catalog::LOOKUPS_SHOWN,
+            )
+            .map_err(e)?
+            .into_iter()
+            .map(|word| {
+                let name = videos
+                    .get(&word.media)
+                    .and_then(|v| Path::new(&v.path).file_stem())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .or_else(|| {
+                        let book = books.iter().find(|(uid, _)| *uid == word.media);
+                        book.map(|(_, b)| b.title.clone())
+                    })
+                    .unwrap_or_default();
+                (word, name)
+            })
+            .collect();
         let history = lib.word_encounters().map_err(e)?;
         let encounter_words = encounters
             .iter()
@@ -265,6 +292,7 @@ impl Worker {
                 &self.parts.cache_dir.join("episode-scores/counts-v1"),
             )
             .ok(),
+            lookups,
             encounter_words,
             encounters,
             days: lib.day_totals().map_err(e)?,

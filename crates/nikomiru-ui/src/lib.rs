@@ -29,6 +29,7 @@ pub mod hooker;
 pub mod hover;
 pub mod i18n;
 pub mod line_tools;
+pub mod listening;
 pub mod mining;
 pub mod ocr;
 pub mod online;

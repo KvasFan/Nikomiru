@@ -2123,6 +2123,17 @@ impl Ui {
     pub(crate) fn apply(&mut self, command: Command) {
         self.cover_popups();
         let s = &mut self.session;
+        // anything but the pointer passing by keeps playback at the line's
+        // end (SUB-065)
+        if !matches!(
+            command,
+            Command::MouseMoved
+                | Command::SubtitleHover(_)
+                | Command::PopupHover(_)
+                | Command::GraphemeHovered { .. }
+        ) {
+            s.listening_touched();
+        }
         match command {
             Command::BatchOpen => s.batch_open(),
             Command::BatchClose => s.batch.open = false,

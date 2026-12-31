@@ -53,6 +53,10 @@ pub struct AnalysisCacheUsage {
 pub struct Stats {
     /// Historical distinct unknown words, by media uid/title (KNW-018).
     pub encounters: Vec<(String, String, usize)>,
+    /// The words looked up most, in all and in the last [`LOOKUP_DAYS`]
+    /// days, with the name of the video or book of the latest lookup
+    /// (KNW-063).
+    pub lookups: Vec<(nikomiru_library::lookups::LookedUp, String)>,
     /// Count-cache usage, or unavailable metrics without hiding other statistics.
     pub analysis_cache: Option<AnalysisCacheUsage>,
     /// At most 1,000 latest historical words per listed episode (KNW-023).
@@ -69,6 +73,12 @@ pub struct Stats {
     /// read (KNW-010).
     pub words: Option<nikomiru_library::words::WordStats>,
 }
+
+/// The days of the lately looked up words (KNW-063).
+pub const LOOKUP_DAYS: i64 = 30;
+
+/// The words looked up most the page lists (KNW-063).
+pub const LOOKUPS_SHOWN: usize = 100;
 
 /// The sessions the page lists.
 pub const SESSIONS_SHOWN: usize = 200;
@@ -143,6 +153,8 @@ pub enum LibraryEdit {
     DeleteSession(u128),
     /// Clear one episode’s historical encounters, retaining its sync reset.
     ClearEncounters(String),
+    /// Forget the lookups of a word: headword, reading (KNW-063).
+    ForgetLookups(String, String),
     /// Delete owned persisted analysis counts, keeping current in-memory analyses.
     ClearAnalysisCache,
     /// What was found online of a series (MET-001), or `None` to forget it;

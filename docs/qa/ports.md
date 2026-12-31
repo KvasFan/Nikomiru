@@ -37,9 +37,9 @@ Released and checked every block by `cargo xtask ci --full` (Wayland through an 
 
 | Item | State | Evidence |
 |---|---|---|
-| Build | done (2.183.0), on a GitHub runner | `packaging/macos/build.sh` on macOS 15, Apple silicon: the bundle needs no library outside it (T-PORT-010). `cargo xtask ci` checks the code with clippy from Linux. |
-| Layers (dialogs, keychain, theme, screen kept on, files from the Finder, default player) | written, compiled | PORT-007. On the runner only the start, a file opened as from the Finder and the end were tried. |
-| Package | a `.dmg`, signed ad hoc | No Apple developer account: macOS asks for a confirmation in System Settings → Privacy & Security at the first start. |
+| Build | **open** | `packaging/macos/build.sh` is written but has never run: up to 2026-12-31 no run of `macos.yml` got a GitHub runner. `cargo xtask ci` checks the code with clippy from Linux (T-PORT-010). |
+| Layers (dialogs, keychain, theme, screen kept on, files from the Finder, default player) | written, checked with clippy | PORT-007. Never run. `packaging/macos/smoke.sh` will try the start, a file opened as from the Finder and the end. |
+| Package | a `.dmg`, signed ad hoc (not built yet) | No Apple developer account: macOS asks for a confirmation in System Settings → Privacy & Security at the first start. |
 | Intel Macs | not built | Homebrew no longer builds its libraries for them. |
 | Touch/trackpad | shared code | PORT-003 swipes come from touch events; trackpad swipes arrive as scrolling and keep scrolling. |
 | Native checks: a video with clickable subtitles, lookup, card, dialogs, keychain | **open** | Needs a real Mac. |
