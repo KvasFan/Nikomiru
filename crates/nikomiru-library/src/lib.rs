@@ -34,6 +34,7 @@ pub mod scan;
 pub mod sentences;
 pub mod series_info;
 pub mod server_items;
+pub mod skip_marks;
 pub mod stats;
 pub mod subtitle_edits;
 pub mod subtitle_sections;

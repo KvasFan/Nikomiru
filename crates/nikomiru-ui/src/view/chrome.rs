@@ -202,6 +202,55 @@ pub(crate) fn next_up(ctx: &egui::Context, s: &Session, bar_height: f32, out: &m
     ctx.request_repaint_after(std::time::Duration::from_millis(250));
 }
 
+/// PLY-025: "Skip the opening" over the video while it plays, or the way
+/// back after it was skipped by itself.
+pub(crate) fn skip(ctx: &egui::Context, s: &Session, bar_height: f32, out: &mut Vec<Command>) {
+    if s.next_up().is_some() {
+        return;
+    }
+    let (label, command, off) = match (s.skip_offered(), s.skip_back_offered()) {
+        (_, Some(m)) if m.ending => ("skip-back-ending", Command::SkipBack, false),
+        (_, Some(_)) => ("skip-back-opening", Command::SkipBack, false),
+        (Some(m), None) if m.ending => ("skip-ending", Command::SkipNow, true),
+        (Some(_), None) => ("skip-opening", Command::SkipNow, true),
+        (None, None) => return,
+    };
+    let tr = |id: &str| s.translator().tr(id, &[]);
+    let screen = ctx.content_rect();
+    Area::new(Id::unique("skip-part"))
+        .order(Order::Foreground)
+        .pivot(Align2::RIGHT_BOTTOM)
+        .fixed_pos(pos2(
+            screen.right() - 24.0,
+            screen.bottom() - bar_height - 24.0,
+        ))
+        .show(ctx, |ui| {
+            palette::on_video(ui);
+            Frame::new()
+                .fill(Color32::from_black_alpha(0xcc))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let button = egui::Button::new(RichText::new(tr(label)).size(16.0));
+                        if ui.add(button).clicked() {
+                            out.push(command);
+                        }
+                        if off
+                            && ui
+                                .small_button(tr("skip-not-here"))
+                                .on_hover_text(tr("skip-not-here-hint"))
+                                .clicked()
+                        {
+                            out.push(Command::SkipOff(true));
+                        }
+                    });
+                });
+        });
+    // the way back goes by itself
+    ctx.request_repaint_after(std::time::Duration::from_millis(500));
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;

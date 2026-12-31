@@ -284,6 +284,9 @@ pub struct PlayerConfig {
     pub fit: String,
     /// Speed between subtitle lines (PLY-022): 0 off, or 2–4×.
     pub gap_speed: u8,
+    /// Openings and endings (PLY-025): `"button"` to skip them, `"auto"`, or
+    /// `"off"`.
+    pub skip_marks: String,
     /// A shader preset (THM-003): empty for none, `anime4k-fast` or
     /// `anime4k-quality`.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -1211,6 +1214,10 @@ pub const ANILIST_URL: &str = "https://graphql.anilist.co";
 
 /// Jikan's address (MET-002).
 pub const JIKAN_URL: &str = "https://api.jikan.moe/v4";
+
+/// AniSkip's address (PLY-025).
+pub const ANISKIP_URL: &str = "https://api.aniskip.com/v2";
+
 /// The real plex.tv (SRV-003).
 pub const PLEX_TV_URL: &str = "https://plex.tv/";
 
@@ -1220,6 +1227,10 @@ fn is_plex_tv_url(url: &str) -> bool {
 
 fn is_anilist_url(url: &str) -> bool {
     url == ANILIST_URL
+}
+
+fn is_aniskip_url(url: &str) -> bool {
+    url == ANISKIP_URL
 }
 
 fn is_jikan_url(url: &str) -> bool {
@@ -1302,6 +1313,9 @@ pub struct OnlineConfig {
     /// Search and load subtitles when a video has none in the preferred
     /// language (MET-007).
     pub auto_subtitles: bool,
+    /// Ask AniSkip for the openings and endings of the episode opened
+    /// (PLY-025).
+    pub aniskip: bool,
     /// Jimaku's API key.
     pub jimaku_api_key: String,
     /// OpenSubtitles' consumer API key.
@@ -1325,6 +1339,9 @@ pub struct OnlineConfig {
     /// Jikan's address, another one for the tests.
     #[serde(skip_serializing_if = "is_jikan_url")]
     pub jikan_url: String,
+    /// AniSkip's address, another one for the tests.
+    #[serde(skip_serializing_if = "is_aniskip_url")]
+    pub aniskip_url: String,
     /// Another plex.tv, for the tests (SRV-003).
     #[serde(skip_serializing_if = "is_plex_tv_url")]
     pub plex_tv_url: String,
@@ -1365,6 +1382,7 @@ impl Default for OnlineConfig {
         Self {
             providers: vec!["jimaku".into(), "opensubtitles".into()],
             auto_subtitles: false,
+            aniskip: false,
             jimaku_api_key: String::new(),
             opensubtitles_api_key: String::new(),
             opensubtitles_username: String::new(),
@@ -1374,6 +1392,7 @@ impl Default for OnlineConfig {
             metadata: "anilist".into(),
             anilist_url: ANILIST_URL.into(),
             jikan_url: JIKAN_URL.into(),
+            aniskip_url: ANISKIP_URL.into(),
             plex_tv_url: PLEX_TV_URL.into(),
             anidb_user: String::new(),
             anidb_password: String::new(),
@@ -1408,6 +1427,7 @@ impl std::fmt::Debug for OnlineConfig {
         f.debug_struct("OnlineConfig")
             .field("providers", &self.providers)
             .field("auto_subtitles", &self.auto_subtitles)
+            .field("aniskip", &self.aniskip)
             .field("jimaku_api_key", &set(&self.jimaku_api_key))
             .field("opensubtitles_api_key", &set(&self.opensubtitles_api_key))
             .field("opensubtitles_username", &self.opensubtitles_username)
@@ -1528,6 +1548,7 @@ impl Default for PlayerConfig {
             time_remaining: false,
             fit: "contain".into(),
             gap_speed: 0,
+            skip_marks: "button".into(),
             shader_preset: String::new(),
             other: toml::Table::new(),
         }
@@ -1663,6 +1684,9 @@ impl Config {
         if !(2..=4).contains(&c.player.gap_speed) {
             c.player.gap_speed = 0;
         }
+        if !matches!(c.player.skip_marks.as_str(), "off" | "button" | "auto") {
+            c.player.skip_marks = "button".into();
+        }
         c.lookup.max_results = c.lookup.max_results.clamp(1, 50);
         if !matches!(c.lookup.pause_lookup.as_str(), "off" | "unknown" | "kanji") {
             c.lookup.pause_lookup = "off".into();
@@ -1766,6 +1790,7 @@ impl Config {
                 self.player.auto_next = from.player.auto_next;
                 self.player.fit = from.player.fit.clone();
                 self.player.gap_speed = from.player.gap_speed;
+                self.player.skip_marks = from.player.skip_marks.clone();
                 self.player.shader_preset = from.player.shader_preset.clone();
             }
             Section::Subtitles => self.subtitles = from.subtitles.clone(),
@@ -1807,6 +1832,7 @@ impl Config {
                 self.player.auto_next = d.player.auto_next;
                 self.player.fit = d.player.fit;
                 self.player.gap_speed = d.player.gap_speed;
+                self.player.skip_marks = d.player.skip_marks;
                 self.player.shader_preset = d.player.shader_preset;
                 self.books.ocr_ahead = d.books.ocr_ahead;
                 self.books.ocr_memory_mb = d.books.ocr_memory_mb;
@@ -1841,6 +1867,7 @@ impl Config {
                 self.online.metadata = d.online.metadata;
                 self.online.providers = d.online.providers;
                 self.online.auto_subtitles = d.online.auto_subtitles;
+                self.online.aniskip = d.online.aniskip;
                 self.network.proxy = d.network.proxy;
             }
             Section::Shortcuts => self.shortcuts.clear(),
@@ -2430,6 +2457,25 @@ claude_key = "sk-ant-s3cret"
     }
 
     // T-PLY-022
+    #[test]
+    fn openings_are_skipped_by_hand_and_nothing_is_asked_online() {
+        // T-PLY-025
+        let c = Config::from_toml("").unwrap();
+        assert_eq!(c.player.skip_marks, "button");
+        assert!(!c.online.aniskip);
+        for (value, expected) in [("off", "off"), ("auto", "auto"), ("x", "button")] {
+            let c = Config::from_toml(&format!("[player]\nskip_marks = \"{value}\"")).unwrap();
+            assert_eq!(c.player.skip_marks, expected);
+        }
+        let mut c =
+            Config::from_toml("[player]\nskip_marks = \"auto\"\n[online]\naniskip = true").unwrap();
+        c.reset(Section::General);
+        assert_eq!(c.player.skip_marks, "button");
+        assert!(c.online.aniskip);
+        c.reset(Section::Services);
+        assert!(!c.online.aniskip);
+    }
+
     #[test]
     fn gap_speed_is_opt_in_bounded_and_owned_by_the_general_tab() {
         assert_eq!(Config::from_toml("").unwrap().player.gap_speed, 0);

@@ -9,6 +9,7 @@
 use std::path::PathBuf;
 
 use nikomiru_core::config::{NetworkConfig, OnlineConfig};
+use nikomiru_online::aniskip::{SkipQuery, SkipTime};
 use nikomiru_online::metadata::{Identified, Source};
 use nikomiru_online::{Candidate, ProviderId};
 
@@ -90,6 +91,8 @@ pub trait OnlineService: Send {
     /// A web page, or an HTML file, saved in UTF-8 for the Books page
     /// (WEB-001): the file to read.
     fn page(&self, source: PageSource, done: Done<PathBuf>);
+    /// The openings and endings of an episode, from AniSkip (PLY-025).
+    fn skip_times(&self, query: SkipQuery, done: Done<Vec<SkipTime>>);
 }
 
 /// Where a page comes from (WEB-001).
@@ -106,6 +109,10 @@ pub enum PageSource {
 pub struct NoOnline(pub String);
 
 impl OnlineService for NoOnline {
+    fn skip_times(&self, _: SkipQuery, done: Done<Vec<SkipTime>>) {
+        done(Err(self.0.clone()));
+    }
+
     fn search(&self, _: OnlineQuery, done: Done<OnlineResults>) {
         done(Err(self.0.clone()));
     }
@@ -189,6 +196,13 @@ pub enum OnlineJob {
     },
     /// A page for the Books page (WEB-001).
     Page(PageSource),
+    /// The openings and endings of the episode playing (PLY-025).
+    SkipTimes {
+        /// The video it is for.
+        generation: u64,
+        /// The episode.
+        query: Box<SkipQuery>,
+    },
 }
 
 /// The Online subtitles page in the session (MET-009).

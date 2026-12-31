@@ -609,6 +609,10 @@ pub struct Session {
     pub sections_open: bool,
     /// They are being looked for in the audio.
     pub sections_busy: bool,
+    /// The openings and endings of the video (PLY-025).
+    pub skip: crate::skip::Skip,
+    /// The video AniSkip was last asked for.
+    skip_asked: Option<u64>,
     line_jobs: Vec<line_session::LineJob>,
     /// The speech being read into subtitles, and its percentage (SUB-062).
     speech: Option<Option<u8>>,
@@ -1004,6 +1008,8 @@ impl Session {
             line_cue: None,
             sections_open: false,
             sections_busy: false,
+            skip: crate::skip::Skip::default(),
+            skip_asked: None,
             line_jobs: Vec::new(),
             speech: None,
             shader_job: None,
@@ -1405,6 +1411,7 @@ impl Session {
                 played: false,
             }),
         });
+        self.skip_reset();
     }
 
     /// A player event; returns whether the view changed.
@@ -1449,6 +1456,7 @@ impl Session {
                 }
                 self.update_secondary();
                 self.update_auto_pause();
+                self.skip_by_itself();
                 self.book_follow();
                 if let Some(ms) = self.saver.position((t * 1000.0) as u64, now) {
                     self.save_position(ms);
@@ -1457,7 +1465,11 @@ impl Session {
                     self.study_sample(true);
                 }
             }
-            PlayerEvent::Duration(d) => self.view.duration = d,
+            PlayerEvent::Duration(d) => {
+                self.view.duration = d;
+                self.skip_refresh();
+                self.ask_skip_times();
+            }
             PlayerEvent::Pause(p) => {
                 if self.current.as_ref().is_some_and(|c| c.server.is_some()) {
                     use nikomiru_online::servers::PlayState;
@@ -1509,7 +1521,11 @@ impl Session {
             }
             PlayerEvent::VideoSize(w, h) => self.view.video_size = (w, h),
             PlayerEvent::Aid(a) => self.view.aid = a,
-            PlayerEvent::Chapters(c) => self.view.chapters = c,
+            PlayerEvent::Chapters(c) => {
+                self.view.chapters = c;
+                self.skip_refresh();
+                self.ask_skip_times();
+            }
             // LIB-009: the episode ended (`keep-open` holds its last frame)
             PlayerEvent::EofReached(true) => {
                 if self.practice.is_some() {
@@ -2800,6 +2816,8 @@ impl Session {
             .push(crate::online::OnlineJob::Configure(Box::new((
                 online, network,
             ))));
+        // PLY-025: turned on while a video plays
+        self.ask_skip_times();
         self.saving_page = SavingPage::Services;
         if self.services.config_writable {
             self.config_save = Some(self.services.config.clone());
@@ -10584,6 +10602,9 @@ mod reader_session;
 
 #[path = "session_line.rs"]
 mod line_session;
+
+#[path = "session_skip.rs"]
+mod skip_session;
 
 #[path = "session_sections.rs"]
 mod sections_session;

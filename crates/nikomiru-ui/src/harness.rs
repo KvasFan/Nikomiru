@@ -650,6 +650,14 @@ pub fn state() -> Result<Value, String> {
             "running": s.speech_running(),
             "status": s.speech_status().map(|(text, _)| text),
         });
+        state["skip"] = json!({
+            "off": s.skip.record.off,
+            "marks": s.skip.marks.iter()
+                .map(|m| json!([if m.ending { "ending" } else { "opening" }, m.start_ms, m.end_ms]))
+                .collect::<Vec<_>>(),
+            "offered": s.skip_offered().map(|m| m.start_ms),
+            "back": s.skip_back_offered().map(|m| m.start_ms),
+        });
         state["chapters"] = json!(v.chapters.iter().map(|c| c.time).collect::<Vec<_>>());
         state["batch_mining"] = json!({"open":s.batch.open,"stage":format!("{:?}",s.batch.stage),"active":s.batch.active,"stop_requested":s.batch.stop_requested,"error":s.batch.error,"cursor":s.batch.cursor,"run":s.batch.run,"journals":s.batch.journals,"entries":s.batch.selection.entries.iter().map(|e|json!({"operation":e.operation,"selected":e.selected,"enabled":e.enabled,"audio":e.audio,"image":e.image,"status":e.status,"contexts":e.contexts.iter().map(|c|json!({"expression":c.request.expression,"reading":c.request.reading,"sentence":c.request.sentence,"title":c.request.title,"offset":c.request.offset,"clip":c.request.clip,"source_uid":c.source_uid})).collect::<Vec<_>>(),"preview":e.preview.as_ref().map(|p|json!({"destination":p.destination,"deck":p.deck,"note_type":p.note_type,"tags":p.tags,"fields":p.fields,"audio":p.audio,"image":p.image}))})).collect::<Vec<_>>()});
         state["sentence_bank"] = json!({"open":s.bank.open,"indexing":s.bank.indexing,"querying":s.bank.querying,"error":s.bank.error,"epoch":s.bank.epoch,"expression":s.bank.expression,"reading":s.bank.reading,"batches":s.bank.batches.iter().map(|b|json!({"key":b.key,"title":b.title,"count":b.count})).collect::<Vec<_>>(),"examples":s.bank.examples.iter().map(|e|json!({"sentence":e.sentence,"batch":e.batch,"title":e.title,"ranges":e.ranges})).collect::<Vec<_>>()});
@@ -1795,6 +1803,18 @@ pub fn secondary(key: Option<String>, obscure: Option<String>) -> Result<(), Str
 /// "Align with the audio" in the subtitle menu (SUB-018).
 pub fn align() -> Result<(), String> {
     call(|ui| ui.run(Command::AlignSubtitles))
+}
+
+/// The openings and endings (PLY-025): `now`, `back`, `off` or `on`.
+pub fn skip(action: &str) -> Result<(), String> {
+    let command = match action {
+        "now" => Command::SkipNow,
+        "back" => Command::SkipBack,
+        "off" => Command::SkipOff(true),
+        "on" => Command::SkipOff(false),
+        other => return Err(format!("unknown skip action {other:?}")),
+    };
+    call(move |ui| ui.run(command))
 }
 
 /// The sections of the subtitles (SUB-064): `open`, `close`, `find`,

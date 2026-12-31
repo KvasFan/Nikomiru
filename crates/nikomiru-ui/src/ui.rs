@@ -309,6 +309,13 @@ pub enum Inbound {
     },
     /// A word played, or none was found.
     WordAudioPlayed(Result<bool, String>),
+    /// AniSkip answered (PLY-025).
+    SkipTimes {
+        /// The video it is for.
+        generation: u64,
+        /// The openings and endings, or why not.
+        result: Result<Vec<nikomiru_online::aniskip::SkipTime>, String>,
+    },
     /// An alignment with the audio ended (SUB-018).
     Aligned {
         /// The subtitle load it was for.
@@ -429,6 +436,7 @@ impl std::fmt::Debug for Inbound {
             Inbound::Podcasts(_) => "Podcasts",
             Inbound::ShaderPack(_) => "ShaderPack",
             Inbound::DefaultPlayer(_) => "DefaultPlayer",
+            Inbound::SkipTimes { .. } => "SkipTimes",
             Inbound::UpdateChecked(_) => "UpdateChecked",
             Inbound::SpeechProgress(_) => "SpeechProgress",
             Inbound::SpeechDone(_) => "SpeechDone",
@@ -822,6 +830,12 @@ pub(crate) enum Command {
     NextNow,
     /// The next episode not now.
     NextCancel,
+    /// Skip the opening or ending playing (PLY-025).
+    SkipNow,
+    /// Back to the one skipped by itself.
+    SkipBack,
+    /// Openings and endings off, or on, for this video.
+    SkipOff(bool),
     /// The Library page opened (LIB-005).
     LibraryOpen,
     /// "Add folder…": the folder dialog opens (LIB-002).
@@ -1364,6 +1378,10 @@ impl Ui {
             } => {
                 self.session
                     .online_downloaded(generation, automatic, result);
+                true
+            }
+            Inbound::SkipTimes { generation, result } => {
+                self.session.skip_times(generation, result);
                 true
             }
             Inbound::Aligned {
@@ -2502,6 +2520,9 @@ impl Ui {
             }
             Command::NextNow => s.play_next(),
             Command::NextCancel => s.cancel_next(),
+            Command::SkipNow => s.skip_now(),
+            Command::SkipBack => s.skip_back(),
+            Command::SkipOff(off) => s.skip_off(off),
             Command::LibraryOpen => s.library_open(),
             Command::LibraryAddFolder => self.view.dialog = Some(Dialog::LibraryFolder),
             Command::HideFirstSteps => self.session.hide_first_steps(),
@@ -3291,6 +3312,10 @@ impl Ui {
                 crate::online::OnlineJob::Cover { series, url } => online.cover(
                     url,
                     Box::new(move |result| waker.wake(Inbound::IdentityCover { series, result })),
+                ),
+                crate::online::OnlineJob::SkipTimes { generation, query } => online.skip_times(
+                    *query,
+                    Box::new(move |result| waker.wake(Inbound::SkipTimes { generation, result })),
                 ),
                 crate::online::OnlineJob::Page(source) => online.page(
                     source,

@@ -363,6 +363,17 @@ fn chapter_marks(chapters: &[Chapter], duration: f64) -> Vec<f32> {
 /// The list of chapters: a click goes to one (PLY-019).
 fn chapter_menu(ui: &mut egui::Ui, s: &Session, out: &mut Vec<Command>) {
     let v = &s.view;
+    // PLY-025
+    if s.skip_known() {
+        let mut on = !s.skip.record.off;
+        if ui
+            .checkbox(&mut on, s.translator().tr("skip-here", &[]))
+            .changed()
+        {
+            out.push(Command::SkipOff(!on));
+        }
+        ui.separator();
+    }
     let current = chapter_at(&v.chapters, v.time_pos);
     for (index, chapter) in v.chapters.iter().enumerate() {
         let label = format!(
@@ -632,7 +643,7 @@ fn more_menu(ui: &mut egui::Ui, s: &Session, view: &mut View, out: &mut Vec<Comm
     ui.horizontal(|ui| volume_controls(ui, s, view, out, false));
     ui.horizontal(|ui| speed_buttons(ui, s, out, false));
     audio_combo(ui, s, out);
-    if !s.view.chapters.is_empty() {
+    if !s.view.chapters.is_empty() || s.skip_known() {
         let menu = ui.menu_button(tr("chapters"), |ui| {
             egui::ScrollArea::vertical()
                 .max_height(320.0)
@@ -793,7 +804,7 @@ pub(crate) fn show(
                                         tool.run(view, out);
                                     }
                                 }
-                                if !v.chapters.is_empty() {
+                                if !v.chapters.is_empty() || s.skip_known() {
                                     let menu = ui.menu_button(tr("chapters"), |ui| {
                                         egui::ScrollArea::vertical().max_height(320.0).show(
                                             ui,

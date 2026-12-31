@@ -13,6 +13,7 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 use nikomiru_core::config::{NetworkConfig, OnlineConfig};
+use nikomiru_online::aniskip::{self, AniSkip, SkipQuery, SkipTime};
 use nikomiru_online::http::Http;
 use nikomiru_online::jimaku::Jimaku;
 use nikomiru_online::language::subtitle_language;
@@ -100,6 +101,7 @@ enum Job {
     IdentifyFile(Vec<PathBuf>, Done<(Source, Identified)>),
     Cover(String, Done<Vec<u8>>),
     Page(PageSource, Done<PathBuf>),
+    SkipTimes(Box<SkipQuery>, Done<Vec<SkipTime>>),
 }
 
 /// The service: the jobs go to the worker thread, in order.
@@ -153,6 +155,7 @@ impl Online {
                         }
                         Job::Cover(url, done) => done(worker.cover(&url)),
                         Job::Page(source, done) => done(worker.page(&source)),
+                        Job::SkipTimes(query, done) => done(worker.skip_times(&query)),
                         Job::Configure(settings) => {
                             let (online, network) = *settings;
                             worker.parts.online = online;
@@ -191,6 +194,7 @@ impl Online {
             }
             Some(Job::Cover(_, done)) => done(Err(self.unavailable.clone())),
             Some(Job::Page(_, done)) => done(Err(self.unavailable.clone())),
+            Some(Job::SkipTimes(_, done)) => done(Err(self.unavailable.clone())),
             Some(Job::Configure(_)) | None => {}
         }
     }
@@ -227,6 +231,10 @@ impl OnlineService for Online {
 
     fn page(&self, source: PageSource, done: Done<PathBuf>) {
         self.send(Job::Page(source, done));
+    }
+
+    fn skip_times(&self, query: SkipQuery, done: Done<Vec<SkipTime>>) {
+        self.send(Job::SkipTimes(Box::new(query), done));
     }
 }
 
@@ -300,6 +308,29 @@ impl Worker {
     /// The series of `title` on the source of the settings (MET-001,
     /// MET-002).
     fn identify(&mut self, title: &str) -> Result<(Source, Identified), String> {
+        let found = self.metadata()?.search(title);
+        let found = found.map_err(|e| self.message(&e))?;
+        let source = Source::from_key(&self.parts.online.metadata);
+        Ok((source, identify(title, found)))
+    }
+
+    /// The openings and endings of an episode (PLY-025): nothing is asked
+    /// unless the settings say so.
+    fn skip_times(&mut self, query: &SkipQuery) -> Result<Vec<SkipTime>, String> {
+        if !self.parts.online.aniskip {
+            return Ok(Vec::new());
+        }
+        let id = aniskip::season_id(query, self.metadata()?).map_err(|e| self.message(&e))?;
+        let (Some(id), Some(http)) = (id, self.http.clone()) else {
+            return Ok(Vec::new());
+        };
+        AniSkip::new(http, &self.parts.online.aniskip_url)
+            .and_then(|a| a.times(id, query.episode))
+            .map_err(|e| self.message(&e))
+    }
+
+    /// The source of series metadata of the settings.
+    fn metadata(&mut self) -> Result<&mut dyn MetadataSource, String> {
         let online = &self.parts.online;
         let source = Source::from_key(&online.metadata);
         if self
@@ -319,13 +350,13 @@ impl Worker {
                     .map(|j| Box::new(j) as Box<dyn MetadataSource>),
             });
         }
-        let found = match self.metadata.as_mut() {
-            Some(Ok(m)) => m.search(title),
-            Some(Err(e)) => Err(e.clone()),
-            None => return Err(String::new()),
-        };
-        let found = found.map_err(|e| self.message(&e))?;
-        Ok((source, identify(title, found)))
+        if let Some(Err(e)) = &self.metadata {
+            return Err(self.message(e));
+        }
+        match self.metadata.as_mut() {
+            Some(Ok(m)) => Ok(m.as_mut()),
+            _ => Err(String::new()),
+        }
     }
 
     /// MET-006: the series of one of `files`: the first that exists is

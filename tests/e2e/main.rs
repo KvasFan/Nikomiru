@@ -37,6 +37,7 @@ mod series_scores;
 mod servers;
 mod shaders;
 mod shortcut_maps;
+mod skip;
 mod subtitle_study;
 mod support;
 mod text_reading;

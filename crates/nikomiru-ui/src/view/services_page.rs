@@ -208,6 +208,14 @@ fn body(ui: &mut Ui, s: &Scene<'_>, state: &mut State) {
     );
     section(ui, &tr(s, "services-auto-section"));
     ui.checkbox(&mut online.auto_subtitles, tr(s, "online-auto"));
+    // PLY-025
+    ui.checkbox(&mut online.aniskip, tr(s, "online-aniskip"));
+    ui.add(
+        egui::Label::new(
+            RichText::new(tr(s, "online-aniskip-hint")).color(palette::current().details),
+        )
+        .wrap(),
+    );
     // MET-001, MET-002: where "Identify online" asks
     section(ui, &tr(s, "services-metadata"));
     ui.add(

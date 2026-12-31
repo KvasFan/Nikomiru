@@ -1027,6 +1027,7 @@ impl View {
         chrome::web_video(&ctx, s, self, &mut out);
         chrome::show(&ctx, s, self);
         chrome::next_up(&ctx, s, bar_height, &mut out);
+        chrome::skip(&ctx, s, bar_height, &mut out);
 
         // the cursor hides with the controls, over the video (PLY-004)
         if !controls && !s.popups.is_open() && video.hovered() {

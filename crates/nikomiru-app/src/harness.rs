@@ -16,7 +16,7 @@
 //! `{"cmd":"words","action":"import"|"export"|"anki","path":…}`,
 //! `{"cmd":"locate","path":…}`, `{"cmd":"anki","action":"save","config":"deck = \"x\""}`,
 //! `{"cmd":"online","action":"open"|"search"|"use","title":…,"episode":…,"index":…}`,
-//! `{"cmd":"align"}`, `{"cmd":"sections","action":…,"index":…,"ms":…}`, `{"cmd":"move_subtitles"}`, `{"cmd":"line","action":…,"area":[…],"offset":…}`, `{"cmd":"setup","action":"open"|"close"}`, `{"cmd":"secondary","key":…,"obscure":…}`, `{"cmd":"player","action":"open"|"import"|"export"|"preview-apply"|"save-preset"|…,"path":…,"name":…}`,
+//! `{"cmd":"align"}`, `{"cmd":"skip","action":…}`, `{"cmd":"sections","action":…,"index":…,"ms":…}`, `{"cmd":"move_subtitles"}`, `{"cmd":"line","action":…,"area":[…],"offset":…}`, `{"cmd":"setup","action":"open"|"close"}`, `{"cmd":"secondary","key":…,"obscure":…}`, `{"cmd":"player","action":"open"|"import"|"export"|"preview-apply"|"save-preset"|…,"path":…,"name":…}`,
 //! `{"cmd":"settings","tab":"general"|"player"|…|"close","save"?:"<toml>"}`,
 //! `{"cmd":"word_audio","action":"play"|"menu"|"url","level":0,"entry":0,"url":…}`,
 //! `{"cmd":"library","action":"open"|"import"|"series"|"play"|…,"path":…,"grouping":…,"id":…}`,
@@ -296,6 +296,7 @@ fn run(command: &Value) -> Result<Value, String> {
         .map(|()| Value::Null),
         Some("graphic-cancel") => harness::graphic_read_cancel().map(|()| Value::Null),
         Some("align") => harness::align().map(|()| Value::Null),
+        Some("skip") => harness::skip(text(command, "action")?).map(|()| Value::Null),
         Some("sections") => harness::sections(
             text(command, "action")?,
             command["index"]
