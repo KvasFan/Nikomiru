@@ -22,7 +22,7 @@ Per Debian 13, Ubuntu 24.04 e successive: scarica `nikomiru_<versione>-1_amd64.d
 
 ### macOS (anteprima)
 
-Per i Mac con Apple silicon e macOS 15 o successivo: apri `nikomiru-<versione>-macos-arm64.dmg` e trascina Nikomiru su Applicazioni. L'app non è firmata con un certificato Apple, quindi la prima volta macOS la rifiuta: apri Impostazioni di Sistema → Privacy e sicurezza e fai clic su **Apri comunque**. Nelle scorciatoie Comando vale come Ctrl.
+Non è ancora pubblicato nessun file. Quando ci sarà, per i Mac con Apple silicon e macOS 15 o successivo: apri `nikomiru-<versione>-macos-arm64.dmg` e trascina Nikomiru su Applicazioni. L'app non è firmata con un certificato Apple, quindi la prima volta macOS la rifiuta: apri Impostazioni di Sistema → Privacy e sicurezza e fai clic su **Apri comunque**. Nelle scorciatoie Comando vale come Ctrl.
 
 ### Flatpak
 
@@ -421,6 +421,18 @@ Un sottotitolo fatto per la trasmissione in TV, o per un Blu-ray, può andare be
 Quando i capitoli del video indicano la sigla iniziale e quella finale, sopra il video appare **Salta la sigla iniziale**. Impostazioni → Generale → **Sigle iniziali e finali** può saltarle da sole, una volta ciascuna e con un pulsante per tornare indietro, o disattivare tutto. **Non in questo video** le disattiva per un video; il menu Capitoli le riattiva.
 
 Molti file non hanno questi capitoli. Per le serie identificate online, Impostazioni → Servizi sottotitoli → **Chiedi ad AniSkip dove sono le sigle di un episodio** interroga un archivio pubblico di tempi. È disattivato finché non lo attivi. AniSkip riceve il numero MyAnimeList della serie e quello dell'episodio; i tempi misurati su un file di durata diversa non si usano. Senza dati non si salta nulla.
+
+## Ascolto battuta per battuta
+
+Con **Pausa alla fine di ogni riga (Maiusc+P)** attiva, Impostazioni → Sottotitoli → **Alla fine di ogni riga** ne fa un esercizio di ascolto:
+
+- **Nascondi il testo finché la riga non è stata ascoltata una volta**: il testo arriva quando la battuta finisce.
+- **Ripeti la riga (volte)**: fino a cinque, con il testo.
+- **Poi prosegui da solo dopo (secondi, 0 = mai)**: fino a dieci secondi; 0 aspetta te. Un tasto o un clic qualsiasi ferma l'attesa, e così il puntatore sopra il testo.
+
+## Parole che cerchi
+
+Statistiche → **Le parole che cerchi** elenca le parole di cui hai aperto più spesso il significato, in tutto o negli ultimi 30 giorni: ottime da studiare. La stessa parola entro 30 secondi conta una volta. **Esercitati su queste parole** avvia una sessione di richiamo con quelle mostrate; **Dimentica** toglie una parola dall'elenco. Si contano dalla versione 2.185.0, per ogni lingua di studio, e seguono backup e sincronizzazione.
 
 ## Aggiornare una parte di una carta
 
