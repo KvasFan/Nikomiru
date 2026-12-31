@@ -627,6 +627,13 @@ pub(crate) fn on_video(ui: &mut egui::Ui) {
     }
 }
 
+/// The colours of what is drawn on the video, with [`on_video`]: the dark
+/// ones, whatever the theme.
+pub(crate) fn current_on_video() -> Palette {
+    let p = current();
+    if p.dark { p } else { Palette::DARK }
+}
+
 /// The line under a word of the subtitles, by why it is there, drawn over
 /// the video in either theme (LKP-061, KNW-002).
 pub(crate) fn underline(why: Underline) -> Color32 {

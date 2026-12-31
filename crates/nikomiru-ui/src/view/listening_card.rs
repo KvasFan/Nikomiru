@@ -235,7 +235,7 @@ pub(crate) fn draw(ui: &mut Ui, s: &Scene<'_>, state: &mut State, out: &mut Vec<
                 "listen-dictated",
                 &[("lines", lines.to_string()), ("score", score.to_string())],
             ))
-            .color(palette::current().details)
+            .color(palette::current_on_video().details)
             .small(),
         );
     }
@@ -243,7 +243,7 @@ pub(crate) fn draw(ui: &mut Ui, s: &Scene<'_>, state: &mut State, out: &mut Vec<
 
 /// The line with what was missed, and what the user wrote.
 fn comparison(ui: &mut Ui, s: &Scene<'_>, d: &Dictation) {
-    let p = palette::current();
+    let p = palette::current_on_video();
     let Some(result) = &d.result else {
         ui.label(RichText::new(&d.line).size(18.0));
         return;
@@ -301,6 +301,7 @@ mod tests {
                     config: &t.config,
                     tr: &tr,
                 };
+                palette::on_video(ui);
                 draw(ui, &scene, &mut t.state, &mut t.out);
             },
             Test {
@@ -355,6 +356,47 @@ mod tests {
         h.get_by_label("listen-stop").click();
         h.run();
         assert_eq!(commands(&mut h), [ListenCommand::GoOn, ListenCommand::Stop]);
+    }
+
+    // T-SUB-067: the panel is dark in either theme, so its texts are light
+    // with the light one too
+    #[test]
+    fn every_text_reads_with_the_light_theme() {
+        let mut h = harness(Phase::Compared);
+        // as the app does: the dark style first, then the chosen theme
+        palette::apply(&h.ctx, true, palette::ACCENT);
+        palette::apply(&h.ctx, false, palette::ACCENT);
+        let mut d = Dictation::new((0, 1_000), "猫が好き".into());
+        d.answer = Some("猫か好き".into());
+        d.compare(None, None);
+        let t = h.state_mut();
+        t.paused = true;
+        t.config.dictation = true;
+        t.dictation = Some(d);
+        h.run();
+        h.get_by_label("listen-score 75");
+        h.get_by_label("listen-dictated 3 80");
+        // the panel over a white video, the worst case
+        let panel = Color32::from_gray(0x33);
+        let mut texts = 0;
+        for shape in &h.output().shapes {
+            let egui::Shape::Text(text) = &shape.shape else {
+                continue;
+            };
+            for section in &text.galley.job.sections {
+                let color = match section.format.color {
+                    Color32::PLACEHOLDER => text.fallback_color,
+                    color => color,
+                };
+                texts += 1;
+                assert!(
+                    palette::contrast(color, panel) >= 4.5,
+                    "{:?}: {color:?}",
+                    text.galley.job.text
+                );
+            }
+        }
+        assert!(texts >= 6, "{texts} texts");
     }
 
     // T-SUB-066: the choices, from the panel's menu
