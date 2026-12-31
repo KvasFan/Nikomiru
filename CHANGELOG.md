@@ -4,6 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.186.1] - 2026-12-31
+
+2.186.0 with one fix; 2.186.0 itself was tagged but never published.
+
+### Fixed
+
+- With the light theme, the score of a dictation and the count of the lines written were dark on the dark panel, and could not be read (SUB-067).
+
 ## [2.186.0] - 2026-12-31
 
 The listening practice in the player, dictation and a daily goal (M137, D-92).
