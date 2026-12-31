@@ -84,6 +84,8 @@ pub struct Config {
     pub books: BooksConfig,
     /// `[review]`: Nikomiru's own review of cards (REV-003).
     pub review: ReviewConfig,
+    /// What to study each day.
+    pub statistics: StatisticsConfig,
     /// `[[servers]]`: the media servers added (SRV-001).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub servers: Vec<ServerConfig>,
@@ -424,6 +426,8 @@ pub struct SubtitlesConfig {
     /// The seconds after which playback goes on by itself from the pause at
     /// a line's end, 0 for never (SUB-065).
     pub line_wait: u8,
+    /// The user writes each line heard before seeing it (SUB-067).
+    pub dictation: bool,
     /// A line over each word of the subtitles in the colour of its pitch
     /// accent (LKP-062).
     pub pitch_colors: bool,
@@ -541,6 +545,7 @@ impl Default for SubtitlesConfig {
             line_repeats: 0,
             listen_first: false,
             line_wait: 0,
+            dictation: false,
             pitch_colors: false,
             read_graphic: true,
             list_text_size: 16.0,
@@ -919,6 +924,32 @@ impl BooksConfig {
             .unwrap_or(Self::OCR_MEMORY_DEFAULT)
             .clamp(*Self::OCR_MEMORY.start(), *Self::OCR_MEMORY.end());
         (mib as usize) << 20
+    }
+}
+
+/// `[statistics]`: what to study each day (STA-006).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatisticsConfig {
+    /// Minutes a day, 0 for no goal.
+    pub goal_minutes: u32,
+    /// Characters a day, 0 for no goal.
+    pub goal_characters: u32,
+    /// Keys this version does not know.
+    #[serde(flatten)]
+    pub other: toml::Table,
+}
+
+impl StatisticsConfig {
+    /// The most minutes of a day's goal.
+    pub const MAX_MINUTES: u32 = 1_440;
+    /// The most characters of a day's goal.
+    pub const MAX_CHARACTERS: u32 = 1_000_000;
+
+    fn bounded(mut self) -> Self {
+        self.goal_minutes = self.goal_minutes.min(Self::MAX_MINUTES);
+        self.goal_characters = self.goal_characters.min(Self::MAX_CHARACTERS);
+        self
     }
 }
 
@@ -1595,6 +1626,7 @@ impl Default for Config {
             hooker: HookerConfig::default(),
             books: BooksConfig::default(),
             review: ReviewConfig::default(),
+            statistics: StatisticsConfig::default(),
             servers: Vec::new(),
             languages: BTreeMap::new(),
             updates: UpdatesConfig::default(),
@@ -1731,6 +1763,7 @@ impl Config {
             PopupConfig::bounded(c.popup.max_width, c.popup.max_height);
         c.anki = c.anki.bounded();
         c.review = c.review.bounded();
+        c.statistics = c.statistics.bounded();
         c
     }
 

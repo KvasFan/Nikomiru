@@ -182,21 +182,22 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     fn messages(source: &str) -> BTreeMap<String, BTreeSet<String>> {
-        let mut out = BTreeMap::new();
+        let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut last = String::new();
         for line in source.lines() {
-            let Some((id, value)) = line.split_once(" = ") else {
-                continue;
+            let value = match line.split_once(" = ") {
+                Some((id, _)) if id.starts_with('#') => continue,
+                Some((id, value)) if !id.contains(' ') => {
+                    last = id.to_string();
+                    value
+                }
+                // the variants of the message above
+                _ => line,
             };
-            if id.starts_with('#') || id.contains(' ') {
-                continue;
-            }
-            let vars = value
-                .split("{ $")
-                .skip(1)
-                .filter_map(|s| s.split(' ').next())
-                .map(str::to_string)
-                .collect();
-            out.insert(id.to_string(), vars);
+            let vars = value.split("{ $").skip(1);
+            out.entry(last.clone())
+                .or_default()
+                .extend(vars.filter_map(|s| s.split(' ').next()).map(str::to_string));
         }
         out
     }

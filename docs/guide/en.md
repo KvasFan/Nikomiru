@@ -154,7 +154,8 @@ The **Tools** menu holds the Texthooker, the phrase notebook, the recall history
 - **Statistics** shows the time watched and the characters read:
   - by day, by series and by session;
   - a calendar of the year;
-  - a CSV export.
+  - a CSV export;
+  - a **daily goal** of minutes or characters, with today against it and the days in a row.
 
 With word colours enabled, **Analyse** below a series card counts comprehension without opening or playing it. The score combines word occurrences and lines across the episodes with usable text; the analysed/total episode count shows its coverage, including the number that failed. **Refresh** rereads the series and sources. At most four series results are retained; changing word statuses rescores them immediately. Series above 256 episodes have no aggregate score.
 
@@ -428,6 +429,10 @@ With **Pause at the end of each line** (Shift+P) on, Settings → Subtitles → 
 - **Hide the text until the line was listened to once**: the text comes when the line ends.
 - **Play the line again**: up to five times, with its text.
 - **Then go on by itself after**: up to ten seconds; 0 waits for you. Any key or click stops the wait, and so does the pointer over the text.
+
+While the practice is on, a panel at the top left of the video shows where you are: **Again** plays the line once more, **Show the text** ends the first listening early, **Go on** moves to the next line, **Stop** ends the practice. The options are in the panel and in the 字 menu, under **Listening line by line**.
+
+**Dictation** asks you to write each line before you see it. Write it in kanji, in kana or in both, then press Enter: the parts you missed are red and underlined. Punctuation, spaces and what is in brackets do not count. Ctrl+R plays the line again while you write; Enter goes on to the next one. Leave the field empty to see the line only. The words need a dictionary for kana to count as kanji. The subtitle list and the secondary subtitle are not hidden: close them if they give the line away.
 
 ## Words you look up
 

@@ -154,7 +154,8 @@ Il menu **Strumenti** contiene il Texthooker, il quaderno delle frasi, la cronol
 - **Statistiche** mostra il tempo guardato e i caratteri letti:
   - per giorno, per serie e per sessione;
   - un calendario dell'anno;
-  - un'esportazione CSV.
+  - un'esportazione CSV;
+  - un **obiettivo giornaliero** in minuti o caratteri, con la giornata di oggi e i giorni di fila.
 
 Con i colori delle parole attivi, **Analizza** sotto la scheda di una serie ne calcola la comprensione senza aprirla o riprodurla. Il punteggio combina le occorrenze delle parole e le righe degli episodi con testo utilizzabile; il numero di episodi analizzati sul totale indica la copertura, compreso il numero di analisi non riuscite. **Aggiorna** rilegge la serie e le sorgenti. Vengono conservati fino a quattro risultati; cambiare lo stato delle parole li aggiorna subito. Le serie con più di 256 episodi non hanno un punteggio complessivo.
 
@@ -429,6 +430,10 @@ Con **Pausa alla fine di ogni riga (Maiusc+P)** attiva, Impostazioni → Sottoti
 - **Nascondi il testo finché la riga non è stata ascoltata una volta**: il testo arriva quando la battuta finisce.
 - **Ripeti la riga (volte)**: fino a cinque, con il testo.
 - **Poi prosegui da solo dopo (secondi, 0 = mai)**: fino a dieci secondi; 0 aspetta te. Un tasto o un clic qualsiasi ferma l'attesa, e così il puntatore sopra il testo.
+
+Finché l'esercizio è attivo, un riquadro in alto a sinistra sul video mostra a che punto sei: **Riascolta** ripete la battuta, **Mostra il testo** interrompe il primo ascolto, **Prosegui** passa alla battuta seguente, **Termina** chiude l'esercizio. Le opzioni sono nel riquadro e nel menu 字, alla voce **Ascolto battuta per battuta**.
+
+Il **Dettato** ti fa scrivere ogni battuta prima di vederla. Scrivila in kanji, in kana o in entrambi, poi premi Invio: le parti sbagliate sono rosse e sottolineate. Punteggiatura, spazi e ciò che è tra parentesi non contano. Ctrl+R ripete la battuta mentre scrivi; Invio passa alla seguente. Lascia il campo vuoto per vedere solo la battuta. Perché i kana valgano come i kanji serve un dizionario. L'elenco dei sottotitoli e il sottotitolo secondario non vengono nascosti: chiudili se svelano la battuta.
 
 ## Parole che cerchi
 

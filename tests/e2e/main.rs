@@ -337,6 +337,80 @@ fn a_line_is_listened_to_repeated_and_left() {
     assert!(exit_status(&mut app, Duration::from_secs(15)).success());
 }
 
+// T-SUB-066, T-SUB-067: each line written before it is seen, right in kana
+// too, once more on request, then on; the panel's choices are remembered
+#[test]
+#[ignore = "L6: needs kwin_wayland, dbus-daemon and `cargo xtask fixtures`"]
+fn a_line_is_written_before_it_is_seen() {
+    let shots = std::env::var_os("NIKOMIRU_SCREENSHOTS").map(std::path::PathBuf::from);
+    let mut desk = Desktop::start();
+    desk.import_dictionaries(&["mini-ja"]);
+    desk.write_config("[player]\nmpv_options = { ao = \"null\" }\n");
+    let (mut app, mut h) = desk.launch_with(&["--", &fixture("av_basic.mkv")]);
+    h.wait("first-frame");
+    let s = h.state();
+    assert!(s["listening"]["phase"].is_null(), "off: {s}");
+    let listen = |h: &mut crate::support::Harness, action: &str, text: &str| {
+        h.cmd(serde_json::json!({ "cmd": "listen", "action": action, "text": text }));
+    };
+    let shot = |desk: &Desktop, name: &str| {
+        if let Some(dir) = &shots {
+            std::thread::sleep(Duration::from_millis(500));
+            desk.capture(&dir.join(name));
+        }
+    };
+    // turned on, it brings the pause at the end of each line with it
+    listen(&mut h, "dictation", "");
+    let s = h.state_until("the line to write", |s| s["listening"]["phase"] == "write");
+    assert_eq!(s["paused"], true, "{s}");
+    assert_eq!(s["subtitles"]["obscure"], "hidden", "paused too: {s}");
+    let end = time_pos(&s);
+    shot(&desk, "dictation-write.png");
+    // the line once more: it stops at the same place, still to be written
+    listen(&mut h, "again", "");
+    h.state_until("the line again", |s| {
+        s["paused"] == false && time_pos(s) < end - 0.3
+    });
+    let s = h.state_until("its end again", |s| s["paused"] == true);
+    assert!((time_pos(&s) - end).abs() < 0.15, "{s}");
+    assert_eq!(s["listening"]["phase"], "write", "{s}");
+    // the first line, or the second if the video was past it by then
+    let first = end < 3.0;
+    let kana = if first {
+        "たべました"
+    } else {
+        "にほんごをべんきょうしています"
+    };
+    listen(&mut h, "answer", kana);
+    let s = h.state_until("the comparison", |s| s["listening"]["score"].is_number());
+    assert_eq!(s["subtitles"]["obscure"], "none", "{s}");
+    if first {
+        // its words are split a moment later
+        h.state_until("kana for kanji", |s| s["listening"]["score"] == 100);
+    }
+    shot(&desk, "dictation-right.png");
+    listen(&mut h, "go-on", "");
+    let s = h.state_until("the next line", |s| {
+        s["listening"]["phase"] == "write" && time_pos(s) > end + 1.0
+    });
+    assert_eq!(s["paused"], true, "{s}");
+    listen(&mut h, "answer", "にほんごをべんきょしてます");
+    h.state_until("the second comparison", |s| {
+        s["listening"]["dictated"][0] == 2
+    });
+    shot(&desk, "dictation-missed.png");
+    listen(&mut h, "stop", "");
+    let s = h.state_until("off", |s| s["listening"]["phase"].is_null());
+    assert!(s["auto_pause_end"].is_null(), "{s}");
+    // Shift+P brings the same practice back
+    h.cmd(serde_json::json!({ "cmd": "key", "code": "KeyP", "mods": ["Shift"] }));
+    h.state_until("on again", |s| !s["listening"]["phase"].is_null());
+    h.quit();
+    assert!(exit_status(&mut app, Duration::from_secs(15)).success());
+    let config = std::fs::read_to_string(desk.path("config/nikomiru/config.toml")).unwrap();
+    assert!(config.contains("dictation = true"), "{config}");
+}
+
 // T-INS-001: the setup assistant at the first start without dictionaries,
 // once; Esc closes it
 #[test]
@@ -1813,10 +1887,13 @@ fn a_word_is_played_from_a_local_database() {
 fn watching_fills_the_statistics() {
     let mut desk = Desktop::start();
     desk.import_dictionaries(&["mini-ja"]);
+    // T-STA-006
+    desk.write_config("[statistics]\ngoal_characters = 10\n");
     let (mut app, mut h) = desk.launch();
     h.open(&fixture("av_basic.mkv"));
     h.wait("file-loaded");
     h.wait("first-frame");
+    assert_eq!(h.state()["study_goal"], serde_json::json!([0, 10]));
     // the first cue, 2–5 s, played whole, then a word looked up
     h.state_until("past the first cue", |s| time_pos(s) >= 5.5);
     h.cmd(serde_json::json!({ "cmd": "click_grapheme", "layer": "main", "cue_index": 0, "grapheme_index": 0 }));
@@ -1843,6 +1920,11 @@ fn watching_fills_the_statistics() {
     assert_eq!(word["expression"], "食べる", "{s}");
     assert_eq!((&word["count"], &word["recent"]), (&1.into(), &1.into()));
     assert_eq!(word["name"], "av_basic", "{word}");
+    if let Some(dir) = std::env::var_os("NIKOMIRU_SCREENSHOTS") {
+        h.cmd(serde_json::json!({ "cmd": "library", "action": "statistics" }));
+        std::thread::sleep(Duration::from_millis(600));
+        desk.capture(&std::path::Path::new(&dir).join("statistics-goal.png"));
+    }
     h.quit();
     assert!(exit_status(&mut app, Duration::from_secs(15)).success());
 }

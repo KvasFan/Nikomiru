@@ -1925,3 +1925,46 @@ stats-lookups-count = { $count ->
 }
 stats-lookups-forget = Dimentica
 stats-lookups-lately = Ultimi { $n } giorni
+listen-title = Ascolto battuta per battuta
+listen-now = Ascolta
+listen-again-left = Ancora una volta, poi altre { $n }
+listen-again-last = Ancora una volta
+listen-ended = La battuta è finita
+listen-going-on = Si prosegue tra { $n } s
+listen-write = Scrivi quello che hai sentito
+listen-write-hint = In kanji o in kana, poi Invio
+listen-compared = Confronto con la battuta
+listen-check = Controlla
+listen-show-line = Mostra la battuta
+listen-reveal = Mostra il testo
+listen-again = Riascolta
+listen-go-on = Prosegui
+listen-choices = Opzioni
+listen-stop = Termina
+listen-stop-hint = Niente più pause alla fine di ogni battuta (Maiusc+P)
+listen-first = Nascondi il testo la prima volta
+listen-dictation = Dettato: scrivi ogni battuta prima di vederla
+listen-dictation-hint = Il testo resta nascosto finché non scrivi quello che hai sentito. Kanji e kana valgono uguale; punteggiatura e spazi non contano.
+listen-repeats = Ripeti ogni battuta
+listen-wait = Poi prosegui da solo
+listen-wait-never = Mai
+listen-seconds = { $n } s
+listen-score = Giusto al { $score }%
+listen-wrote = Hai scritto: { $text }
+listen-dictated = { $lines ->
+    [one] { $lines } battuta scritta · in media giuste al { $score }%
+   *[other] { $lines } battute scritte · in media giuste al { $score }%
+}
+stats-goal = Obiettivo giornaliero
+stats-goal-minutes-set = Minuti al giorno (0 = nessuno)
+stats-goal-characters-set = Caratteri al giorno (0 = nessuno)
+stats-goal-minutes = Oggi: { $now } di { $goal } minuti
+stats-goal-characters = Oggi: { $now } di { $goal } caratteri
+stats-streak = { $days ->
+    [one] { $days } giorno di fila · il massimo: { $longest }
+   *[other] { $days } giorni di fila · il massimo: { $longest }
+}
+stats-streak-done = L'obiettivo di oggi è raggiunto.
+stats-streak-open = Oggi è ancora aperto: i giorni prima restano finché non finisce.
+stats-streak-no-goal = Senza obiettivo, un giorno conta da un minuto di studio.
+listen-again-hint = Ctrl+R mentre scrivi

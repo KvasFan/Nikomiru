@@ -48,6 +48,7 @@
     <binary>nikomiru</binary>
   </provides>
   <releases>
+    <release version="2.186.0" date="2026-12-31"/>
     <release version="2.185.0" date="2026-12-31"/>
     <release version="2.184.0" date="2026-12-31"/>
     <release version="2.183.0" date="2026-12-30"/>

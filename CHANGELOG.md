@@ -4,6 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.186.0] - 2026-12-31
+
+The listening practice in the player, dictation and a daily goal (M137, D-92).
+
+### Added
+
+- **A panel for the listening practice**, over the video: whether to listen, how many times the line is still played again, when playback goes on, with Again, Show the text, Go on, Options and Stop. The same options are in the 字 menu, under "Listening line by line"; before, they were only in the settings (SUB-066).
+- **Dictation**: write each line before you see it. Kanji and kana count the same, the parts you missed are marked, and Ctrl+R plays the line again while you write (SUB-067).
+- **Daily goal** in Statistics: minutes or characters a day, today against the goal, and the days in a row (STA-006).
+
 ## [2.185.0] - 2026-12-31
 
 Listening practice line by line, and the words you look up most (M136, D-91).

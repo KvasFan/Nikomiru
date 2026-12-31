@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use egui::{Button, Color32, Frame, Margin, Rect, RichText, Sense, Ui, Vec2, vec2};
-use nikomiru_library::stats::{DayTotal, date_of, day_number};
+use nikomiru_library::stats::{DayTotal, Goal, date_of, day_number, streak};
 
 use super::popups::Translate;
 use super::{palette, theme};
@@ -94,6 +94,84 @@ fn bars(ui: &mut Ui, values: &[u32], height: f32, hover: impl Fn(usize) -> Strin
     {
         response.on_hover_text(hover(i));
     }
+}
+
+/// What to study each day (STA-006): the goal, today against it, and the
+/// days in a row.
+fn goal_section(
+    ui: &mut Ui,
+    days: &[DayTotal],
+    (ms, chars): (i64, u64),
+    (today, goal): (i64, Goal),
+    tr: &Translate<'_>,
+    out: &mut Vec<Command>,
+) {
+    use nikomiru_core::config::StatisticsConfig as Config;
+    section(ui, &tr("stats-goal", &[]));
+    let mut wanted = goal;
+    ui.horizontal_wrapped(|ui| {
+        for (label, value, most, step) in [
+            (
+                "stats-goal-minutes-set",
+                &mut wanted.minutes,
+                Config::MAX_MINUTES,
+                0.2,
+            ),
+            (
+                "stats-goal-characters-set",
+                &mut wanted.characters,
+                Config::MAX_CHARACTERS,
+                20.0,
+            ),
+        ] {
+            let label = ui.label(tr(label, &[]));
+            ui.add(egui::DragValue::new(value).range(0..=most).speed(step))
+                .labelled_by(label.id);
+            ui.add_space(12.0);
+        }
+    });
+    if wanted != goal {
+        out.push(Command::StudyGoal(wanted.minutes, wanted.characters));
+    }
+    let minutes = u64::try_from(ms / 60_000).unwrap_or(0);
+    for (label, now, of) in [
+        ("stats-goal-minutes", minutes, goal.minutes),
+        ("stats-goal-characters", chars, goal.characters),
+    ] {
+        if of == 0 {
+            continue;
+        }
+        let share = now as f32 / of as f32;
+        let text = tr(label, &[("now", now.to_string()), ("goal", of.to_string())]);
+        ui.label(text);
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(ui.available_width().min(420.0), 8.0), Sense::hover());
+        let p = palette::current();
+        ui.painter().rect_filled(rect, 4.0, p.placeholder);
+        let mut done = rect;
+        done.set_width(rect.width() * share.min(1.0));
+        let color = if share >= 1.0 { p.good } else { p.accent };
+        ui.painter().rect_filled(done, 4.0, color);
+    }
+    let s = streak(days, goal, today);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new(tr(
+                "stats-streak",
+                &[
+                    ("days", s.current.to_string()),
+                    ("longest", s.longest.to_string()),
+                ],
+            ))
+            .family(theme::bold()),
+        );
+        let note = match (goal.is_none(), s.today) {
+            (true, _) => "stats-streak-no-goal",
+            (false, true) => "stats-streak-done",
+            (false, false) => "stats-streak-open",
+        };
+        ui.label(RichText::new(tr(note, &[])).color(palette::current().details));
+    });
 }
 
 /// The review's part of the tab (REV-008).
@@ -289,7 +367,7 @@ const LOOKUPS_FIRST: usize = 15;
 pub(crate) fn draw(
     ui: &mut Ui,
     stats: Option<&Stats>,
-    today: i64,
+    (today, goal): (i64, Goal),
     tr: &Translate<'_>,
     state: &mut State,
     out: &mut Vec<Command>,
@@ -390,6 +468,14 @@ pub(crate) fn draw(
         ui.label(summary("stats-week", total(&days, today - 6, today)));
         ui.label(summary("stats-all", total(&days, i64::MIN, i64::MAX)));
     });
+    goal_section(
+        ui,
+        &stats.days,
+        total(&days, today, today),
+        (today, goal),
+        tr,
+        out,
+    );
 
     if !stats.encounters.is_empty() {
         section(ui, &tr("stats-encounters", &[]));
@@ -606,6 +692,7 @@ mod tests {
     struct Test {
         stats: Stats,
         today: i64,
+        goal: Goal,
         state: State,
         out: Vec<Command>,
     }
@@ -683,7 +770,7 @@ mod tests {
             }),
         };
         let mut h = Harness::builder()
-            .with_size(vec2(1280.0, 1200.0))
+            .with_size(vec2(1280.0, 1400.0))
             .allow_missing_glyphs()
             .build_ui_state(
                 |ui, t: &mut Test| {
@@ -696,11 +783,22 @@ mod tests {
                         }
                         text
                     };
-                    draw(ui, Some(&t.stats), t.today, &tr, &mut t.state, &mut t.out);
+                    draw(
+                        ui,
+                        Some(&t.stats),
+                        (t.today, t.goal),
+                        &tr,
+                        &mut t.state,
+                        &mut t.out,
+                    );
                 },
                 Test {
                     stats,
                     today,
+                    goal: Goal {
+                        minutes: 20,
+                        characters: 1_000,
+                    },
                     state: State::default(),
                     out: Vec::new(),
                 },
@@ -710,6 +808,30 @@ mod tests {
         h.get_by_label("stats-today stats-minutes 25 400");
         h.get_by_label("stats-week stats-minutes 35 500");
         h.get_by_label("stats-all stats-minutes 35 500");
+        // T-STA-006: today against the goal, the days in a row, a goal changed
+        h.get_by_label("stats-goal-minutes 25 20");
+        h.get_by_label("stats-goal-characters 400 1000");
+        h.get_by_label("stats-streak 0 0");
+        h.state_mut().goal.characters = 0;
+        h.run();
+        assert!(h.query_by_label("stats-goal-characters 400 0").is_none());
+        h.get_by_label("stats-streak 1 1");
+        h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "stats-goal-minutes-set")
+            .click();
+        h.run();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.event(egui::Event::Text("45".into()));
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        let out = std::mem::take(&mut h.state_mut().out);
+        assert!(
+            matches!(out.last(), Some(Command::StudyGoal(45, 0))),
+            "{out:?}"
+        );
+        // the session keeps it
+        h.state_mut().goal.minutes = 45;
+        h.run();
         // T-REV-008 the review's part
         h.get_by_label("stats-review-today 12 10");
         h.get_by_label("stats-review-retention 87");
@@ -743,10 +865,14 @@ mod tests {
         h.get_by_label("stats-delete-session 2026-10-25 Show - 01")
             .click();
         h.run();
-        assert!(matches!(
-            h.state().out.as_slice(),
-            [Command::LibraryEdit(LibraryEdit::DeleteSession(7))]
-        ));
+        assert!(
+            matches!(
+                h.state().out.as_slice(),
+                [Command::LibraryEdit(LibraryEdit::DeleteSession(7))]
+            ),
+            "{:?}",
+            h.state().out
+        );
         // T-KNW-023: inspect historical words, search a reading and clear only this uid.
         h.get_by_label("encounter-history-open").click();
         h.run_steps(2);

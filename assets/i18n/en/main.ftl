@@ -1925,3 +1925,46 @@ stats-lookups-count = { $count ->
 }
 stats-lookups-forget = Forget
 stats-lookups-lately = Last { $n } days
+listen-title = Listening line by line
+listen-now = Listen
+listen-again-left = Once more, then { $n } more
+listen-again-last = Once more
+listen-ended = The line has ended
+listen-going-on = Going on in { $n } s
+listen-write = Write what you heard
+listen-write-hint = In kanji or kana, then Enter
+listen-compared = Compared with the line
+listen-check = Check
+listen-show-line = Show the line
+listen-reveal = Show the text
+listen-again = Again
+listen-go-on = Go on
+listen-choices = Options
+listen-stop = Stop
+listen-stop-hint = No more pauses at the end of each line (Shift+P)
+listen-first = Hide the text the first time
+listen-dictation = Dictation: write each line before seeing it
+listen-dictation-hint = The text stays hidden until you write what you heard. Kanji and kana count the same; punctuation and spaces do not count.
+listen-repeats = Play each line again
+listen-wait = Then go on by itself
+listen-wait-never = Never
+listen-seconds = { $n } s
+listen-score = { $score }% right
+listen-wrote = You wrote: { $text }
+listen-dictated = { $lines ->
+    [one] { $lines } line written · { $score }% right on average
+   *[other] { $lines } lines written · { $score }% right on average
+}
+stats-goal = Daily goal
+stats-goal-minutes-set = Minutes a day (0 = none)
+stats-goal-characters-set = Characters a day (0 = none)
+stats-goal-minutes = Today: { $now } of { $goal } minutes
+stats-goal-characters = Today: { $now } of { $goal } characters
+stats-streak = { $days ->
+    [one] { $days } day in a row · longest: { $longest }
+   *[other] { $days } days in a row · longest: { $longest }
+}
+stats-streak-done = Today's goal is reached.
+stats-streak-open = Today is still open: the days before stay until it ends.
+stats-streak-no-goal = Without a goal, a day counts from one minute of study.
+listen-again-hint = Ctrl+R while you write

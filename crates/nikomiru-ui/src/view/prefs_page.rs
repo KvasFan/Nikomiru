@@ -680,6 +680,8 @@ fn subtitles(
     ui.checkbox(&mut subs.auto_pause, tr("settings-line-pause"));
     ui.add_enabled_ui(subs.auto_pause, |ui| {
         ui.checkbox(&mut subs.listen_first, tr("settings-listen-first"));
+        ui.checkbox(&mut subs.dictation, tr("listen-dictation"))
+            .on_hover_text(tr("listen-dictation-hint"));
         form(ui, "settings-line-end", |ui| {
             row(ui, &tr("settings-line-repeats"), |ui| {
                 ui.add(Slider::new(

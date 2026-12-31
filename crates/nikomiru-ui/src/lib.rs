@@ -18,6 +18,7 @@ pub mod catalog;
 pub mod cloze;
 pub mod condense;
 pub mod controls;
+pub mod dictation;
 pub mod dictionaries;
 mod encounters;
 mod gaps;
