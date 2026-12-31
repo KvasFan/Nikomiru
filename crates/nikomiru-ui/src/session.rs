@@ -688,6 +688,11 @@ pub struct Session {
     auto_pause_end: Option<i64>,
     /// What happens at the end of each line (SUB-065).
     listening: crate::listening::Listening,
+    /// The line the user writes, or wrote (SUB-067).
+    dictation: Option<crate::dictation::Dictation>,
+    /// The lines written since the video was opened, and the sum of their
+    /// scores.
+    dictated: (u32, u32),
     /// The main subtitle is being moved with the mouse (SUB-027).
     moving_subtitles: bool,
     /// Series identified whose cover is being downloaded (MET-001).
@@ -1062,6 +1067,8 @@ impl Session {
             replaying: false,
             auto_pause_end: None,
             listening: Default::default(),
+            dictation: None,
+            dictated: (0, 0),
             moving_subtitles: false,
             pending_identity: std::collections::HashMap::new(),
             advanced: None,
@@ -1220,6 +1227,8 @@ impl Session {
         // `end` would stop the next file too
         self.clear_auto_pause();
         self.listening = Default::default();
+        self.dictation = None;
+        self.dictated = (0, 0);
         if self.start_at.is_none() {
             // an ordinary open: no link's cue to go to
             self.link_clip = None;
@@ -1461,6 +1470,7 @@ impl Session {
                 }
                 let pos_ms = (t * 1000.0).round() as i64;
                 self.listening.position(pos_ms);
+                self.dictation_left(pos_ms);
                 for index in self.subs.update(pos_ms) {
                     self.events.push(UiEvent::CueShown {
                         index,
@@ -9045,6 +9055,7 @@ impl Session {
         result: Result<Vec<nikomiru_dict::segment::Word>, String>,
     ) {
         self.words.done(generation, text, result);
+        self.compare_dictation();
         self.resolve_guided();
     }
 
@@ -10557,6 +10568,17 @@ impl Session {
         }
     }
 
+    /// What to study each day (STA-006), remembered; 0 for no goal.
+    pub fn set_study_goal(&mut self, minutes: u32, characters: u32) {
+        use nikomiru_core::config::StatisticsConfig;
+        let c = &mut self.services.config.statistics;
+        c.goal_minutes = minutes.min(StatisticsConfig::MAX_MINUTES);
+        c.goal_characters = characters.min(StatisticsConfig::MAX_CHARACTERS);
+        if self.services.config_writable {
+            self.config_save = Some(self.services.config.clone());
+        }
+    }
+
     /// A click on the time in the control bar: the time left, or the time
     /// played (PLY-020), remembered.
     pub fn toggle_time_remaining(&mut self) {
@@ -10569,6 +10591,10 @@ impl Session {
 
     /// The obscuring that applies now (SUB-014).
     pub fn obscure_now(&self) -> Obscure {
+        // not even paused or under the pointer (SUB-067)
+        if self.dictation_hides() {
+            return Obscure::Hidden;
+        }
         crate::subtitles::obscured(
             self.main_mode(),
             self.view.loaded && !self.view.paused,

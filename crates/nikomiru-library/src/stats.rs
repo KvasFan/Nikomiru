@@ -348,6 +348,73 @@ pub struct DayTotal {
     pub cards: u32,
 }
 
+/// The least study of a day in a row when no goal is set (STA-006).
+const STUDIED_MS: i64 = 60_000;
+
+/// What to study each day (STA-006); 0 for no goal.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Goal {
+    /// Minutes watched, read or listened to.
+    pub minutes: u32,
+    /// Characters read.
+    pub characters: u32,
+}
+
+impl Goal {
+    /// Whether nothing is asked.
+    pub fn is_none(&self) -> bool {
+        self.minutes == 0 && self.characters == 0
+    }
+
+    /// Whether a day reaches every part of the goal; with none, whether
+    /// something was studied.
+    pub fn reached(&self, duration_ms: i64, chars: u64) -> bool {
+        if self.is_none() {
+            return duration_ms >= STUDIED_MS;
+        }
+        duration_ms >= i64::from(self.minutes) * 60_000 && chars >= u64::from(self.characters)
+    }
+}
+
+/// The days in a row the goal was reached (STA-006).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Streak {
+    /// Those up to today; today counts once reached, and breaks nothing
+    /// before.
+    pub current: u32,
+    /// The most ever.
+    pub longest: u32,
+    /// Today's is reached.
+    pub today: bool,
+}
+
+/// The days in a row of `days` that reach `goal`, as of the day `today`.
+pub fn streak(days: &[DayTotal], goal: Goal, today: i64) -> Streak {
+    let reached: BTreeSet<i64> = days
+        .iter()
+        .filter(|d| goal.reached(d.duration_ms, d.chars))
+        .filter_map(|d| day_number(&d.date))
+        .filter(|d| *d <= today)
+        .collect();
+    let mut longest = 0;
+    let (mut run, mut last) = (0, None);
+    for day in &reached {
+        run = if last == Some(day - 1) { run + 1 } else { 1 };
+        longest = longest.max(run);
+        last = Some(*day);
+    }
+    Streak {
+        // the last run goes on while it reaches yesterday
+        current: if last.is_some_and(|d| d >= today - 1) {
+            run
+        } else {
+            0
+        },
+        longest,
+        today: reached.contains(&today),
+    }
+}
+
 impl Library {
     /// The watched intervals of a video.
     pub fn coverage(&self, uid: &str) -> Result<Coverage, LibraryError> {
@@ -739,5 +806,45 @@ mod tests {
         lib.save_study("video/a", None, Some(&c), &[]).unwrap();
         assert!(lib.credit("video/a", "k1").unwrap().counted.contains(&4));
         assert!(lib.credit("video/a", "k2").unwrap().counted.is_empty());
+    }
+
+    // T-STA-006: the days in a row, over the end of a month, with today
+    // still open, and with every part of the goal needed
+    #[test]
+    fn the_days_in_a_row_reach_the_goal() {
+        let day = |date: &str, minutes: i64, chars: u64| DayTotal {
+            date: date.into(),
+            duration_ms: minutes * 60_000,
+            chars,
+            ..DayTotal::default()
+        };
+        let days = [
+            day("2026-10-20", 40, 900),
+            day("2026-10-29", 30, 500),
+            day("2026-10-30", 31, 10),
+            day("2026-10-31", 45, 800),
+            day("2026-11-01", 5, 800),
+        ];
+        let today = day_number("2026-11-01").unwrap();
+        let goal = |minutes, characters| Goal {
+            minutes,
+            characters,
+        };
+        let at = |g, today| {
+            let s = streak(&days, g, today);
+            (s.current, s.longest, s.today)
+        };
+        // today is not reached yet: the three days before still stand
+        assert_eq!(at(goal(30, 0), today), (3, 3, false));
+        // a day later they do not
+        assert_eq!(at(goal(30, 0), today + 1), (0, 3, false));
+        // characters: today is in, the 30th is not
+        assert_eq!(at(goal(0, 500), today), (2, 2, true));
+        assert_eq!(at(goal(30, 500), today), (1, 1, false));
+        // no goal: any day studied
+        assert_eq!(at(Goal::default(), today), (4, 4, true));
+        assert_eq!(streak(&[], goal(30, 0), today), Streak::default());
+        // a clock set back does not count what is ahead of it
+        assert_eq!(at(goal(30, 0), today - 2), (2, 2, true));
     }
 }

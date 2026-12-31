@@ -637,6 +637,17 @@ pub fn state() -> Result<Value, String> {
         let (left, wait) = s.listening();
         state["line_repeats_left"] = json!(left);
         state["line_wait"] = json!(wait);
+        // SUB-066, SUB-067
+        state["listening"] = json!({
+            "phase": s.listening_phase().map(|p| p.name()),
+            "answer": s.dictation().and_then(|d| d.answer.as_ref()),
+            "score": s.dictation().and_then(|d| d.result.as_ref()).map(|r| r.score),
+            "dictated": s.dictated(),
+        });
+        state["study_goal"] = json!([
+            s.config().statistics.goal_minutes,
+            s.config().statistics.goal_characters
+        ]);
         state["subtitle_study"] = json!({"shown":ui.view.list.study_rows(), "vocabulary_scope":s.vocabulary_scope_id(), "practice_remaining":s.practice_remaining(), "practice_cues":s.practice_cues_remaining(), "practice_wait_ms":s.practice_wait_ms(), "selected":ui.view.list.study_selection(), "revealed":ui.view.list.study_reveals()});
         state["recall"]=s.recall().map_or(Value::Null,|r| {
             let summary=r.summary();json!({"id":r.id,"source":r.source,"cards":r.cards,"order":r.order,"pending":r.pending,"history":r.history,"revealed":r.revealed,"hint_revealed":r.hint_revealed,"hint_source":r.hint_source,"current":r.current().map(|c|&c.expression),"done":r.done(),"summary":{"good":summary.good,"again":summary.again,"skipped":summary.skipped,"attempts":summary.attempts},"covered":s.recall_covered})
@@ -1855,6 +1866,23 @@ pub fn card_part(action: &str, part: Option<&str>) -> Result<(), String> {
         other => return Err(format!("unknown card action {other:?}")),
     };
     call(move |ui| ui.run(Command::Card(command)))
+}
+
+/// The listening practice's panel (SUB-066, SUB-067): `again`, `reveal`,
+/// `go-on`, `answer` (with `text`), `stop`, `dictation` and `no-dictation`.
+pub fn listen(action: &str, text: String) -> Result<(), String> {
+    use crate::listening::{ListenChoice, ListenCommand as C};
+    let command = match action {
+        "again" => C::Again,
+        "reveal" => C::Reveal,
+        "go-on" => C::GoOn,
+        "answer" => C::Answer(text),
+        "stop" => C::Stop,
+        "dictation" => C::Set(ListenChoice::Dictation(true)),
+        "no-dictation" => C::Set(ListenChoice::Dictation(false)),
+        other => return Err(format!("unknown listening action {other:?}")),
+    };
+    call(move |ui| ui.run(Command::Listen(command)))
 }
 
 /// The openings and endings (PLY-025): `now`, `back`, `off` or `on`.

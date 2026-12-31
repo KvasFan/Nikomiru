@@ -244,6 +244,8 @@ pub(crate) struct Scene<'a> {
     pub server_page: &'a crate::servers::ServersPage,
     /// The tab of the settings shown last (SET-008).
     pub settings_tab: super::settings::SettingsTab,
+    /// What to study each day (STA-006).
+    pub goal: nikomiru_library::stats::Goal,
     /// Now, for the review's buttons.
     pub now: super::review_view::Now,
     /// `[review]` of the settings (REV-003).
@@ -276,6 +278,10 @@ pub(crate) fn show(ctx: &egui::Context, s: &Session, view: &mut View, out: &mut 
         servers: s.server_list(),
         server_page: &s.servers_page,
         settings_tab: view.settings_tab,
+        goal: nikomiru_library::stats::Goal {
+            minutes: s.config().statistics.goal_minutes,
+            characters: s.config().statistics.goal_characters,
+        },
         now: {
             let (ms, offset_s) = s.review_now();
             super::review_view::Now { ms, offset_s }
@@ -456,7 +462,7 @@ pub(crate) fn draw(
                 _ if state.statistics => super::stats_view::draw(
                     ui,
                     s.page.stats.as_ref(),
-                    s.today,
+                    (s.today, s.goal),
                     s.tr,
                     &mut state.stats,
                     out,
@@ -2292,6 +2298,7 @@ mod tests {
                         servers: &t.servers,
                         server_page: &t.server_page,
                         settings_tab: crate::view::settings::SettingsTab::Anki,
+                        goal: Default::default(),
                         now: crate::view::review_view::Now {
                             ms: 1_760_000_000_000,
                             offset_s: 0,

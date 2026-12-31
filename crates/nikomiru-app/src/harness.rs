@@ -298,6 +298,11 @@ fn run(command: &Value) -> Result<Value, String> {
         Some("align") => harness::align().map(|()| Value::Null),
         Some("card-part") => harness::card_part(text(command, "action")?, command["part"].as_str())
             .map(|()| Value::Null),
+        Some("listen") => harness::listen(
+            text(command, "action")?,
+            command["text"].as_str().unwrap_or_default().to_string(),
+        )
+        .map(|()| Value::Null),
         Some("skip") => harness::skip(text(command, "action")?).map(|()| Value::Null),
         Some("sections") => harness::sections(
             text(command, "action")?,

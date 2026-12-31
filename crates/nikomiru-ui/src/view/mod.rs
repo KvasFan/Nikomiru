@@ -29,6 +29,7 @@ pub(crate) mod library_page;
 mod line_tools;
 mod link;
 mod list;
+mod listening_card;
 mod mining_dialog;
 mod ocr_progress;
 mod online_page;
@@ -486,6 +487,8 @@ pub(crate) struct View {
     pub sub_list_open: bool,
     /// Where the drag choosing a part of the picture started (OCR-001).
     pub line_drag: Option<egui::Pos2>,
+    /// What is being written in the listening practice's panel (SUB-067).
+    listening: listening_card::State,
     /// Give the keyboard to the list's search field (Ctrl+F).
     pub sub_search_focus: bool,
     /// The window is fullscreen, as of the last frame.
@@ -1034,6 +1037,9 @@ impl View {
         chrome::show(&ctx, s, self);
         chrome::next_up(&ctx, s, bar_height, &mut out);
         chrome::skip(&ctx, s, bar_height, &mut out);
+        if !(covered || self.library_page_open || self.books_page_open || self.hooker_page_open) {
+            listening_card::show(&ctx, s, &mut self.listening, &mut out);
+        }
 
         // the cursor hides with the controls, over the video (PLY-004)
         if !controls && !s.popups.is_open() && video.hovered() {

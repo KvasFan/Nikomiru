@@ -294,6 +294,15 @@ fn subtitle_menu(ui: &mut egui::Ui, s: &Session, view: &mut View, out: &mut Vec<
         out.push(Command::Action(Action::SubAutoPause));
         ui.close();
     }
+    // SUB-066
+    ui.menu_button(tr("listen-title"), |ui| {
+        super::listening_card::choices(
+            ui,
+            &s.config().subtitles,
+            &|id, args| s.translator().tr(id, args),
+            out,
+        );
+    });
     let detected = s
         .subs
         .encoding

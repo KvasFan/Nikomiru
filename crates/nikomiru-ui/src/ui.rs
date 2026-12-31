@@ -833,6 +833,10 @@ pub(crate) enum Command {
     NextNow,
     /// The next episode not now.
     NextCancel,
+    /// The listening practice's panel and choices (SUB-066, SUB-067).
+    Listen(crate::listening::ListenCommand),
+    /// The minutes and characters to study each day (STA-006).
+    StudyGoal(u32, u32),
     /// Skip the opening or ending playing (PLY-025).
     SkipNow,
     /// Back to the one skipped by itself.
@@ -2542,6 +2546,8 @@ impl Ui {
             }
             Command::NextNow => s.play_next(),
             Command::NextCancel => s.cancel_next(),
+            Command::Listen(command) => s.listen(command),
+            Command::StudyGoal(minutes, characters) => s.set_study_goal(minutes, characters),
             Command::SkipNow => s.skip_now(),
             Command::SkipBack => s.skip_back(),
             Command::SkipOff(off) => s.skip_off(off),
