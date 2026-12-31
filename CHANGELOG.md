@@ -4,6 +4,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Subtitles in sections** (字 menu): when the subtitles were made for another cut of the episode, Nikomiru finds in the audio where the offset changes and moves each section by its own; sections can also be made and corrected by hand. The new times are tried first, then kept or undone, and the file is never changed (SUB-064).
+- **Skip the opening and the ending**: a button over the video, or by itself if you choose so, when the video's chapters name them. For the others, AniSkip can be asked: it is off until you turn it on in Settings → Subtitle services. Nothing is skipped without data, and it can be turned off for a single video (PLY-025).
+- **Update the audio, the picture or the sentence of a card already in Anki**, the last one made or the one selected in Anki's browser, without touching its other fields; the old and new values are shown first, and the update can be undone (ANK-056).
+
+### Changed
+
+- Condensed audio uses the lines edited by hand and the sections of each subtitle.
+
+### Fixed
+
+- "Align with the audio" almost never worked on real episodes, whose music is as loud as the voices. It now listens for speech: it placed 23 of the 24 real episodes tried, where it had placed none of 14.
+
 ## [2.183.0] - 2026-12-30
 
 Android as the desktop (D-87, PORT-006), a macOS app and packages for Debian and Arch (D-89).

@@ -828,9 +828,11 @@ mod tests {
         assert_eq!(s.sections().len(), 2);
         assert!(s.trying_sections());
         // kept, then changed: tried again
-        s.sections_kept("other", &s.sections().to_vec());
+        let shown = s.sections().to_vec();
+        s.sections_kept("other", &shown);
         assert!(s.trying_sections());
-        s.sections_kept("cues:k", &s.sections().to_vec());
+        let shown = s.sections().to_vec();
+        s.sections_kept("cues:k", &shown);
         assert!(!s.trying_sections());
         s.set_sections(two.clone());
         assert!(s.trying_sections());

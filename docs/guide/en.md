@@ -127,6 +127,7 @@ Nothing goes online unless you ask for it.
 2. In the 字 menu, **Search online…** finds subtitles for the episode. **Use** downloads one and loads it.
 3. Optionally, **automatic subtitles** fetch them by themselves for a video that has none in Japanese.
 4. **Align with the audio** (字 menu) fixes subtitles that are early or late.
+5. If they are right at first and wrong later, they were made for another cut of the episode: see [Subtitles for another cut](#subtitles-for-another-cut).
 
 ## 7. Library
 
@@ -405,6 +406,28 @@ Open **Line tools** from the subtitle menu (CC). The panel holds the line on scr
 Only the line you ask about, and for an explanation its two neighbours, leaves the computer, and only to the service on the button.
 
 **✎** on a line of the subtitle list corrects it: its start, its end (`m:ss.mmm`) and its text. **Save** keeps your version, **As in the file** gives the original back. Your file is not changed: the corrections are kept by Nikomiru, come back every time the same subtitle is opened, and are in your backups. It is the way to fix what Whisper misheard.
+
+## Subtitles for another cut
+
+A subtitle made for a broadcast, or for a Blu-ray, can fit until an advertisement or a missing scene and be wrong after it. **字 → Sections of the subtitles…** gives each part its own offset.
+
+1. **Find them in the audio** listens to the whole episode and places the sections. If the audio does not match clearly, it says so and changes nothing.
+2. ▶ plays from the first line of a section; its offset can be dragged or typed. **Split here** starts a new section at the current line, ✖ joins a section to the one before.
+3. **Keep** remembers the times for this subtitle; **Restore the original times** goes back. Your file is never changed, and an export waits until you choose.
+
+## Skip openings and endings
+
+When the video's chapters name the opening and the ending, **Skip the opening** appears over the video. Settings → General → **Openings and endings** can skip them by themselves, once each and with a button to go back, or turn this off. **Not in this video** turns it off for one video; the Chapters menu turns it on again.
+
+Many files have no such chapters. For series identified online, Settings → Subtitle services → **Ask AniSkip where the opening and ending of an episode are** asks a public database of times. It is off until you turn it on. AniSkip is told the MyAnimeList number of the series and the episode's; times measured in a file of another length are not used. Without data nothing is skipped.
+
+## Update a card in part
+
+**字 → Update the audio, picture or sentence of a card…** makes some fields of a card again from the line playing: a better picture, a longer sentence, audio for a card made elsewhere. The same is in the menu of the last card made.
+
+1. Choose the last card made, or select **one** card in Anki's browser and choose that.
+2. Tick what to update. The window shows the card, what each field holds and what it will hold; you can add the lines around.
+3. **Update the card** writes only those fields. The rest of the card, its tags and its reviews stay. **Undo the last update** puts the old values back.
 
 ## Updates (M119 development)
 

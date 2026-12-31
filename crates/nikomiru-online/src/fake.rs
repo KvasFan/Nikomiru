@@ -65,7 +65,7 @@ pub struct Data {
     pub series: Vec<FakeSeries>,
     /// AniSkip's answers, by MyAnimeList id and episode (PLY-025): the kind
     /// (`op`, `ed`), start, end and length of the file, in seconds.
-    pub skips: BTreeMap<(u64, u32), Vec<(String, f64, f64, f64)>>,
+    pub skips: BTreeMap<(u64, u32), Vec<FakeSkip>>,
     /// The bytes of every cover, at `/covers/<anilist id>.jpg`.
     pub cover: Vec<u8>,
     /// Web pages, by name, at `/pages/<name>` (WEB-001).
@@ -79,6 +79,9 @@ pub struct Data {
     /// The explanation Claude gives.
     pub explanation: String,
 }
+
+/// One of AniSkip's answers: kind, start, end and length of the file.
+pub type FakeSkip = (String, f64, f64, f64);
 
 /// A series of the fake AniList and Jikan.
 #[derive(Debug, Clone, Default)]

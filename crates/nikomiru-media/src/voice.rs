@@ -144,7 +144,9 @@ impl Bands {
         let mut out = vec![0.0f32; frames.len() / PER_BIN];
         for measure in [energy, change, syllables] {
             let bins: Vec<f32> = measure
-                .chunks_exact(PER_BIN)
+                .as_chunks::<PER_BIN>()
+                .0
+                .iter()
                 .map(|c| c.iter().sum::<f32>() / PER_BIN as f32)
                 .collect();
             for ((sum, v), (mean, deviation)) in

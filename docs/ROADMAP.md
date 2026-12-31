@@ -1562,6 +1562,7 @@ Priority is a proposed order: **P1** extends subtitles/study first, **P2** broad
 | M132 | P1 / M | **The look of Fushi 3.** Material 3 Expressive after Fushi 3.3.0: tinted surfaces, pill-shaped controls, a tonal "chosen", a light primary action in the dark theme; the library's navigation rail (compact and expanded), larger cards and a card of what is being watched; the settings' tabs with icons; icons drawn in code. | D-86, SET-010 | done (checked by eye on the screenshots in both themes) |
 | M133 | P1 / L | **Android as the desktop.** yt-dlp, whisper.cpp and pdftotext in the APK; the on-screen keyboard, clipboard, microphone, Back, "Open with" and "Share"; every page checked on phones, folding phones, tablets and landscape screens |
 | M134 | P1 / L | **Packages for every system.** A `.deb`, an Arch package and the macOS app beside the Flatpak, the archives, Windows and Android; the default player button; one video opened from the Collection tab; "Continue watching" by the last opening | D-88, D-89, APP-004, PORT-007 | done (macOS on a runner only) |
+| M135 | P1 / L | **Sections, openings, cards in part.** Alignment by speech, and in sections for another cut of an episode; openings and endings skipped from chapters or AniSkip; the audio, picture or sentence of an existing card made again | D-90, SUB-018, SUB-064, PLY-025, ANK-056 | done |
 | M126 | P3 / L | **Live device linking.** Host on the local network, QR pairing, phone browser remote with lookups and mining on the host, then hand-off and streaming. | D-76, [ADR 0011](adr/0011-device-linking.md) | proposed, waiting for the maintainer |
 
 Suggested sequence: **M102–M109 first**, retaining the maintainer's subtitle/study priority, then M110–M117 for reading, media and platform delivery, followed by M118–M119 for customization and updates. Dependency readiness can adjust the order. M111's full-library index and M106's sentence index should share source identity/invalidation. Any new persisted data needs migration, backup and WebDAV decisions before its milestone starts. The original M1/M3/M8 and real-collection/manual exit checks remain open alongside this work.
@@ -1893,3 +1894,15 @@ Asked by the maintainer on 2026-12-30 (D-88, D-89).
 4. `packaging/debian/build.sh`, and the Arch package built from the `PKGBUILD`.
 
 **Exit criteria**: T-APP-004, T-PORT-010; the packages install and report their version on Debian 13, Ubuntu 24.04 and Arch; the full regression green. A check on a real Mac stays open (`docs/qa/ports.md`).
+
+## M135 — Sections, openings, cards in part
+
+**Requirements**: SUB-064, PLY-025, ANK-056.
+
+Approved by the maintainer on 2026-12-31 (D-90), from a backlog of missing features.
+
+1. A measure of speech in place of loudness for SUB-018; the sections, found or made by hand, tried, kept and undone.
+2. Openings and endings from the names of the chapters; AniSkip only when turned on, and only for the right season and a file of the same length.
+3. The audio, the picture or the sentence of a card already in Anki made again, with the note shown first and an undo.
+
+**Exit criteria**: T-SUB-064, T-PLY-025, T-ANK-056; the alignment measured on real episodes (`docs/qa/m135.md`); the full regression green.

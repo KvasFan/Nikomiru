@@ -282,7 +282,7 @@ mod tests {
             (None, 1),
             "Plain has another name"
         );
-        assert_eq!(ask(&[half.clone()], &first, 2, 1), (None, 1));
+        assert_eq!(ask(std::slice::from_ref(&half), &first, 2, 1), (None, 1));
         let unknown = entry("Kaze no Uta 2nd Season", 2, None);
         assert_eq!(ask(&[unknown.clone(), half], &first, 2, 1), (None, 1));
         assert_eq!(ask(&[unknown], &first, 2, 1), (Some(2), 1));
