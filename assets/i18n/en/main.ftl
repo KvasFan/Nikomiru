@@ -195,6 +195,12 @@ settings-sub-word-colors-hint = Words not known yet are underlined in blue, word
 settings-sub-furigana-unknown-only = Readings only over the words not known
 settings-sub-known-lines = Lines with no new word
 settings-sub-pause-new-only = Pause at the end of a line only when it has a new word
+settings-line-end = At the end of each line
+settings-line-pause = Pause at the end of each line (Shift+P)
+settings-listen-first = Hide the text until the line was listened to once
+settings-line-repeats = Play the line again (times)
+settings-line-wait = Then go on by itself after (seconds, 0 = never)
+settings-line-end-hint = For listening practice: listen without the text, read it while the line is played again, then go on. Any key or click stops the wait, and so does the pointer over the text.
 settings-sub-pitch-colors = Colour the pitch accent of the words
 settings-sub-pitch-colors-hint = A line over each word, from your pitch dictionaries: blue heiban, red atamadaka, orange nakadaka, green odaka, purple kifuku.
 settings-known-words = Known words from Anki and word lists
@@ -1908,3 +1914,14 @@ default-player-settings = The system's settings are open: choose Nikomiru for vi
 default-player-by-hand = Choose Nikomiru for videos in your desktop's settings, under default applications.
 default-player-next-video = Open a video from your files, choose Nikomiru and then Always.
 default-player-failed = Nikomiru could not become the default player: { $reason }
+stats-lookups = Words you look up
+stats-lookups-hint = The words whose meaning you opened most often: good ones to study. The same word within 30 seconds counts once.
+stats-lookups-all = All
+stats-lookups-more = Show up to 100
+stats-lookups-practice = Practise these words
+stats-lookups-count = { $count ->
+    [one] { $count } time
+   *[other] { $count } times
+}
+stats-lookups-forget = Forget
+stats-lookups-lately = Last { $n } days

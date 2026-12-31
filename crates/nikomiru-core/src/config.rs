@@ -416,6 +416,14 @@ pub struct SubtitlesConfig {
     /// While the words are coloured, the pause at the end of each line
     /// stops only after lines with a new word (KNW-012).
     pub auto_pause_new_only: bool,
+    /// How many times each line is played again before the pause at its
+    /// end (SUB-065).
+    pub line_repeats: u8,
+    /// The text of a line comes only once it was listened to (SUB-065).
+    pub listen_first: bool,
+    /// The seconds after which playback goes on by itself from the pause at
+    /// a line's end, 0 for never (SUB-065).
+    pub line_wait: u8,
     /// A line over each word of the subtitles in the colour of its pitch
     /// accent (LKP-062).
     pub pitch_colors: bool,
@@ -438,6 +446,10 @@ impl SubtitlesConfig {
     pub const OUTLINE_WIDTHS: RangeInclusive<f64> = 0.0..=8.0;
     /// The distances from the edge offered (SUB-021).
     pub const MARGINS: RangeInclusive<f64> = 0.0..=400.0;
+    /// The most times a line is played again (SUB-065).
+    pub const MAX_LINE_REPEATS: u8 = 5;
+    /// The longest wait at a line's end, in seconds (SUB-065).
+    pub const MAX_LINE_WAIT: u8 = 10;
     /// The list's text sizes offered (SUB-023).
     pub const LIST_TEXT_SIZES: RangeInclusive<f32> = 12.0..=28.0;
     /// The list's widths offered (SUB-023).
@@ -455,6 +467,8 @@ impl SubtitlesConfig {
         if !(8.0..=200.0).contains(&c.font_size) {
             c.font_size = d.font_size;
         }
+        c.line_repeats = c.line_repeats.min(Self::MAX_LINE_REPEATS);
+        c.line_wait = c.line_wait.min(Self::MAX_LINE_WAIT);
         if !Self::FURIGANA_SIZES.contains(&c.furigana_size) {
             c.furigana_size = d.furigana_size;
         }
@@ -524,6 +538,9 @@ impl Default for SubtitlesConfig {
             auto_pause: false,
             known_lines: "none".into(),
             auto_pause_new_only: false,
+            line_repeats: 0,
+            listen_first: false,
+            line_wait: 0,
             pitch_colors: false,
             read_graphic: true,
             list_text_size: 16.0,

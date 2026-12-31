@@ -282,6 +282,61 @@ fn playback_pauses_at_the_end_of_each_line() {
     assert!(exit_status(&mut app, Duration::from_secs(15)).success());
 }
 
+// T-SUB-065: a line is heard without its text, played again with it, then
+// playback goes on by itself; a key stops it from going on
+#[test]
+#[ignore = "L6: needs kwin_wayland, dbus-daemon and `cargo xtask fixtures`"]
+fn a_line_is_listened_to_repeated_and_left() {
+    let mut desk = Desktop::start();
+    desk.write_config(
+        "[player]\nmpv_options = { ao = \"null\" }\n[subtitles]\nauto_pause = true\n\
+         line_repeats = 1\nlisten_first = true\nline_wait = 2\n",
+    );
+    let (mut app, mut h) = desk.launch_with(&["--", &fixture("av_basic.mkv")]);
+    h.wait("first-frame");
+    // the lines end at 2.5 s, 5.5 s and 8.5 s: start again before the first
+    h.key("Space");
+    h.state_until("the pause", |s| s["paused"] == true);
+    let mut s = h.state_until("the lines", |s| s["auto_pause_end"].is_number());
+    for _ in 0..3 {
+        if s["auto_pause_end"] == 2_500 && time_pos(&s) < 1.0 {
+            break;
+        }
+        h.key("ArrowLeft");
+        std::thread::sleep(Duration::from_millis(300));
+        s = h.state();
+    }
+    assert_eq!(s["auto_pause_end"], 2_500, "{s}");
+    h.key("Space");
+    h.state_until("the first listening", |s| {
+        s["paused"] == false && s["subtitles"]["obscure"] == "hidden"
+    });
+    h.state_until("the line again, with its text", |s| {
+        s["paused"] == false
+            && time_pos(s) < 2.3
+            && s["subtitles"]["obscure"] == "none"
+            && s["line_repeats_left"] == 0
+            && s["auto_pause_end"] == 2_500
+    });
+    let s = h.state_until("the wait", |s| {
+        s["paused"] == true && s["line_wait"] == true
+    });
+    assert!((time_pos(&s) - 2.5).abs() < 0.15, "{s}");
+    // by itself, to the next line
+    h.state_until("going on", |s| s["paused"] == false && time_pos(s) > 2.6);
+    h.state_until("the second wait", |s| {
+        s["paused"] == true && s["line_wait"] == true && time_pos(s) > 5.0
+    });
+    // the user takes over: it stays
+    h.key("KeyM");
+    h.state_until("no wait", |s| s["line_wait"] == false);
+    std::thread::sleep(Duration::from_millis(2_500));
+    let s = h.state();
+    assert!(s["paused"] == true && time_pos(&s) < 5.7, "{s}");
+    h.quit();
+    assert!(exit_status(&mut app, Duration::from_secs(15)).success());
+}
+
 // T-INS-001: the setup assistant at the first start without dictionaries,
 // once; Esc closes it
 #[test]
@@ -1783,6 +1838,11 @@ fn watching_fills_the_statistics() {
     let chars = session["chars"].as_i64().unwrap();
     assert!(chars == 5 || chars == 16, "{session}");
     assert_eq!(session["lookups"], 1, "{session}");
+    // T-KNW-063: the word, with where it was looked up, and forgotten
+    let word = &s["library_page"]["stats"]["lookups"][0];
+    assert_eq!(word["expression"], "食べる", "{s}");
+    assert_eq!((&word["count"], &word["recent"]), (&1.into(), &1.into()));
+    assert_eq!(word["name"], "av_basic", "{word}");
     h.quit();
     assert!(exit_status(&mut app, Duration::from_secs(15)).success());
 }

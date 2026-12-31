@@ -477,6 +477,11 @@ pub fn state() -> Result<Value, String> {
                 "stats": page.stats.as_ref().map(|st| json!({
                     "analysis_cache": st.analysis_cache,
                     "encounter_words": st.encounter_words,
+                    // KNW-063
+                    "lookups": st.lookups.iter().map(|(w, name)| json!({
+                        "expression": w.expression, "reading": w.reading,
+                        "count": w.count, "recent": w.recent, "name": name,
+                    })).collect::<Vec<_>>(),
                     "encounters": st.encounters.iter().map(|(uid,title,count)| json!({"uid":uid,"title":title,"count":count})).collect::<Vec<_>>(),
                     "days": st.days.iter().map(|d| json!({
                         "date": d.date, "ms": d.duration_ms, "chars": d.chars,
@@ -628,6 +633,10 @@ pub fn state() -> Result<Value, String> {
             Value::Null,
             |c| json!({"label":c.label,"indices":c.indices}),
         );
+        // SUB-065
+        let (left, wait) = s.listening();
+        state["line_repeats_left"] = json!(left);
+        state["line_wait"] = json!(wait);
         state["subtitle_study"] = json!({"shown":ui.view.list.study_rows(), "vocabulary_scope":s.vocabulary_scope_id(), "practice_remaining":s.practice_remaining(), "practice_cues":s.practice_cues_remaining(), "practice_wait_ms":s.practice_wait_ms(), "selected":ui.view.list.study_selection(), "revealed":ui.view.list.study_reveals()});
         state["recall"]=s.recall().map_or(Value::Null,|r| {
             let summary=r.summary();json!({"id":r.id,"source":r.source,"cards":r.cards,"order":r.order,"pending":r.pending,"history":r.history,"revealed":r.revealed,"hint_revealed":r.hint_revealed,"hint_source":r.hint_source,"current":r.current().map(|c|&c.expression),"done":r.done(),"summary":{"good":summary.good,"again":summary.again,"skipped":summary.skipped,"attempts":summary.attempts},"covered":s.recall_covered})

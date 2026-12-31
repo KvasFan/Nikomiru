@@ -22,6 +22,7 @@ pub mod encounters;
 pub mod grouping;
 pub mod home;
 pub mod import;
+pub mod lookups;
 /// Independent local phrase vocabulary.
 pub mod phrases;
 /// Podcast feeds and episodes.

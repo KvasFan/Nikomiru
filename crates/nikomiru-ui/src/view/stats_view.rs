@@ -37,6 +37,10 @@ pub(crate) struct State {
     range: usize,
     history: Option<String>,
     query: String,
+    /// The words looked up in the last days only (KNW-063).
+    lately: bool,
+    /// The whole list of them, not only its start.
+    all_lookups: bool,
 }
 
 /// `1 h 20 min`, `23 min`, `< 1 min`.
@@ -192,6 +196,94 @@ fn words_section(ui: &mut Ui, w: &nikomiru_library::words::WordStats, tr: &Trans
         )
     });
 }
+
+/// The words looked up most (KNW-063): how many times, when and where last;
+/// a round of practice on those shown.
+fn lookups_section(
+    ui: &mut Ui,
+    stats: &Stats,
+    tr: &Translate<'_>,
+    state: &mut State,
+    out: &mut Vec<Command>,
+) {
+    use crate::catalog::LOOKUP_DAYS;
+    section(ui, &tr("stats-lookups", &[]));
+    ui.label(RichText::new(tr("stats-lookups-hint", &[])).color(palette::current().details));
+    let count = |w: &nikomiru_library::lookups::LookedUp, lately: bool| {
+        if lately { w.recent } else { w.count }
+    };
+    let mut shown: Vec<_> = stats
+        .lookups
+        .iter()
+        .filter(|(w, _)| count(w, state.lately) > 0)
+        .collect();
+    shown.sort_by_key(|(w, _)| std::cmp::Reverse((count(w, state.lately), w.last)));
+    shown.truncate(if state.all_lookups {
+        crate::catalog::LOOKUPS_SHOWN
+    } else {
+        LOOKUPS_FIRST
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.selectable_value(&mut state.lately, false, tr("stats-lookups-all", &[]));
+        let days = tr("stats-lookups-lately", &[("n", LOOKUP_DAYS.to_string())]);
+        ui.selectable_value(&mut state.lately, true, days);
+        ui.checkbox(&mut state.all_lookups, tr("stats-lookups-more", &[]));
+        let practice = Button::new(tr("stats-lookups-practice", &[]));
+        if ui.add_enabled(!shown.is_empty(), practice).clicked() {
+            let rows = shown
+                .iter()
+                .map(|(w, _)| crate::words::ListedWord {
+                    expression: w.expression.clone(),
+                    reading: w.reading.clone(),
+                    count: count(w, state.lately),
+                    status: crate::words::WordStatus::Unknown,
+                    card: false,
+                })
+                .collect();
+            out.push(Command::RecallStart {
+                source: tr("stats-lookups", &[]),
+                rows,
+            });
+        }
+    });
+    let mut forget = None;
+    egui::Grid::new("stats-lookups")
+        .num_columns(4)
+        .spacing(vec2(20.0, 4.0))
+        .show(ui, |ui| {
+            for (w, name) in &shown {
+                let word = if w.reading.is_empty() || w.reading == w.expression {
+                    w.expression.clone()
+                } else {
+                    format!("{}【{}】", w.expression, w.reading)
+                };
+                ui.label(RichText::new(&word).family(theme::bold()));
+                ui.label(tr(
+                    "stats-lookups-count",
+                    &[("count", count(w, state.lately).to_string())],
+                ));
+                let button = ui.add(Button::new(tr("stats-lookups-forget", &[])).small());
+                let label = format!("{} {word}", tr("stats-lookups-forget", &[]));
+                button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                if button.clicked() {
+                    forget = Some((w.expression.clone(), w.reading.clone()));
+                }
+                ui.add(
+                    egui::Label::new(RichText::new(name).color(palette::current().details))
+                        .truncate(),
+                );
+                ui.end_row();
+            }
+        });
+    if let Some((expression, reading)) = forget {
+        out.push(Command::LibraryEdit(LibraryEdit::ForgetLookups(
+            expression, reading,
+        )));
+    }
+}
+
+/// The words looked up most shown before the whole list is asked for.
+const LOOKUPS_FIRST: usize = 15;
 
 /// Draws the tab.
 pub(crate) fn draw(
@@ -430,6 +522,9 @@ pub(crate) fn draw(
     if let Some(words) = &stats.words {
         words_section(ui, words, tr);
     }
+    if !stats.lookups.is_empty() {
+        lookups_section(ui, stats, tr, state, out);
+    }
 
     // by series
     if !stats.series.is_empty() {
@@ -527,6 +622,19 @@ mod tests {
             ..DayTotal::default()
         };
         let stats = Stats {
+            lookups: [("猫", "ねこ", 9, 0), ("犬", "いぬ", 2, 2)]
+                .map(|(expression, reading, count, recent)| {
+                    let word = nikomiru_library::lookups::LookedUp {
+                        expression: expression.into(),
+                        reading: reading.into(),
+                        count,
+                        recent,
+                        last: 0,
+                        media: String::new(),
+                    };
+                    (word, "Show - 01".into())
+                })
+                .into(),
             encounters: vec![("video/show-01".into(), "Show - 01".into(), 7)],
             analysis_cache: Some(crate::catalog::AnalysisCacheUsage {
                 files: 2,
@@ -610,6 +718,25 @@ mod tests {
         h.get_by_label("stats-encounters-episode Show - 01 7");
         h.get_by_label("stats-words-set 120 30 4");
         h.get_by_label("stats-words-anki 800 50");
+        // T-KNW-063 the words looked up: all, lately, practised, forgotten
+        h.get_by_label("猫【ねこ】");
+        h.get_by_label("stats-lookups-count 9");
+        h.get_by_label("stats-lookups-lately 30").click();
+        h.run();
+        assert!(h.query_by_label("猫【ねこ】").is_none());
+        h.get_by_label("stats-lookups-practice").click();
+        h.run();
+        h.get_by_label("stats-lookups-forget 犬【いぬ】").click();
+        h.run();
+        let out = std::mem::take(&mut h.state_mut().out);
+        assert!(matches!(
+            &out[0],
+            Command::RecallStart { rows, .. } if rows.len() == 1 && rows[0].expression == "犬"
+        ));
+        assert!(matches!(
+            &out[1],
+            Command::LibraryEdit(LibraryEdit::ForgetLookups(w, r)) if w == "犬" && r == "いぬ"
+        ));
         h.get_by_label("stats-range 30").click();
         h.run();
         assert_eq!(h.state().state.range, 1);
