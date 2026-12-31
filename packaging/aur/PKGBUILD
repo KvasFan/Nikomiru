@@ -5,7 +5,7 @@
 # with the Rust toolchain of `rust-toolchain.toml` (through rustup).
 
 pkgname=nikomiru
-pkgver=2.184.0
+pkgver=2.185.0
 pkgrel=1
 pkgdesc='Video player for learning Japanese: clickable subtitles, Yomitan dictionaries and Anki cards'
 arch=('x86_64')
@@ -34,7 +34,7 @@ options=('!lto')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 # GitHub names the folder in the tarball after the repository, capitalized
 _dir="Nikomiru-$pkgver"
-sha256sums=('48057fc16467bfdbddf3eb418ac550abf8c25b3bba2f1ed01c667f69018af030')
+sha256sums=('552f1ffaf944f6c29b67df4dc7440be9e451df627484c34adc735f8b062e9847')
 
 prepare() {
   cd "$_dir"
