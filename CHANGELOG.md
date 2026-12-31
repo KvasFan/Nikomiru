@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.184.0] - 2026-12-31
+
+Subtitles for another cut of the episode, openings and endings skipped, cards updated in part (M135, D-90).
+
 ### Added
 
 - **Subtitles in sections** (字 menu): when the subtitles were made for another cut of the episode, Nikomiru finds in the audio where the offset changes and moves each section by its own; sections can also be made and corrected by hand. The new times are tried first, then kept or undone, and the file is never changed (SUB-064).
