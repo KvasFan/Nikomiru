@@ -316,6 +316,8 @@ pub enum Inbound {
         /// The openings and endings, or why not.
         result: Result<Vec<nikomiru_online::aniskip::SkipTime>, String>,
     },
+    /// A card found, changed in part or restored (ANK-056).
+    Card(u64, Result<crate::card_update::CardReply, String>),
     /// An alignment with the audio ended (SUB-018).
     Aligned {
         /// The subtitle load it was for.
@@ -401,6 +403,7 @@ impl std::fmt::Debug for Inbound {
             Inbound::Screenshot(_) => "Screenshot",
             Inbound::CardStates { .. } => "CardStates",
             Inbound::Mined { .. } => "Mined",
+            Inbound::Card(..) => "Card",
             Inbound::Browsed(_) => "Browsed",
             Inbound::Undone(..) => "Undone",
             Inbound::AnkiLists(_) => "AnkiLists",
@@ -1047,6 +1050,8 @@ pub(crate) enum Command {
     ),
     /// "Align with the audio" (SUB-018).
     AlignSubtitles,
+    /// Some fields of a card made again (ANK-056).
+    Card(crate::card_update::CardCommand),
     /// The sections of the subtitles (SUB-064).
     Sections(SectionsCommand),
     /// Read the speech into subtitles (SUB-062).
@@ -1318,6 +1323,10 @@ impl Ui {
             }
             Inbound::CardStates { generation, states } => {
                 self.session.card_states(generation, states);
+                true
+            }
+            Inbound::Card(serial, result) => {
+                self.session.card_answer(serial, result);
                 true
             }
             Inbound::Mined {
@@ -2107,7 +2116,8 @@ impl Ui {
             || self.view.audio_page_open
             || self.view.prefs_open.is_some()
             || (self.view.library_page_open && !self.session.study_popup_open())
-            || self.session.advanced_card().is_some();
+            || self.session.advanced_card().is_some()
+            || self.session.card_dialog.is_some();
     }
 
     pub(crate) fn apply(&mut self, command: Command) {
@@ -2474,6 +2484,7 @@ impl Ui {
             Command::LinkDismiss => s.dismiss_missing_link(),
             Command::AlignSubtitles => s.align_subtitles(false),
             Command::Sections(command) => s.sections_command(command),
+            Command::Card(command) => s.card_command(command),
             Command::SpeechGenerate => s.speech_generate(),
             Command::SpeechCancel => s.speech_cancel(),
             Command::LineTools(open) => s.line_tools_toggle(open),
@@ -2884,6 +2895,10 @@ impl Ui {
                     .session
                     .anki()
                     .undo(id, Box::new(move |r| waker.wake(Inbound::Undone(id, r)))),
+                crate::mining::AnkiJob::Card(serial, job) => self
+                    .session
+                    .anki()
+                    .card(job, Box::new(move |r| waker.wake(Inbound::Card(serial, r)))),
                 crate::mining::AnkiJob::Refresh(config) => self
                     .session
                     .anki()

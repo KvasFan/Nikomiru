@@ -641,6 +641,13 @@ impl Client {
         self.call("guiBrowse", Some(json!({ "query": query })))
             .map(drop)
     }
+
+    /// `guiSelectedNotes`: the notes selected in Anki's browser; none when it
+    /// is closed (ANK-056).
+    pub fn gui_selected_notes(&self) -> Result<Vec<u64>, AnkiError> {
+        let ids = self.call("guiSelectedNotes", None)?;
+        self.ids(ids, "guiSelectedNotes")
+    }
 }
 
 /// A note type to create.

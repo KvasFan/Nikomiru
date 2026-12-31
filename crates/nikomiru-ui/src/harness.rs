@@ -650,6 +650,17 @@ pub fn state() -> Result<Value, String> {
             "running": s.speech_running(),
             "status": s.speech_status().map(|(text, _)| text),
         });
+        state["card_dialog"] = json!(s.card_dialog.as_ref().map(|d| json!({
+            "busy": d.busy,
+            "error": d.error,
+            "status": d.status,
+            "note": d.found.as_ref().map(|f| f.note_id),
+            "word": d.found.as_ref().map(|f| f.word.clone()),
+            "fields": d.found.as_ref().map(|f| f.fields.iter()
+                .map(|f| json!([f.name, f.value])).collect::<Vec<_>>()),
+            "sentence": d.request.sentence,
+            "undo": d.change.is_some(),
+        })));
         state["skip"] = json!({
             "off": s.skip.record.off,
             "marks": s.skip.marks.iter()
@@ -1803,6 +1814,38 @@ pub fn secondary(key: Option<String>, obscure: Option<String>) -> Result<(), Str
 /// "Align with the audio" in the subtitle menu (SUB-018).
 pub fn align() -> Result<(), String> {
     call(|ui| ui.run(Command::AlignSubtitles))
+}
+
+/// Some fields of a card made again (ANK-056): `open`, `last`, `selected`,
+/// `part` (with `part`: `audio`, `picture`, `sentence`), `append`, `next`,
+/// `apply`, `undo`, `close`.
+pub fn card_part(action: &str, part: Option<&str>) -> Result<(), String> {
+    use crate::card_update::{CardCommand as C, CardTarget, Part};
+    let part = match part {
+        Some("audio") => Some(Part::Audio),
+        Some("picture") => Some(Part::Picture),
+        Some("sentence") => Some(Part::Sentence),
+        _ => None,
+    };
+    let command = match action {
+        "open" => C::Open,
+        "selected" => C::Target(CardTarget::Selected),
+        "last" => {
+            return call(|ui| {
+                if let Some(last) = ui.session.card_dialog.as_ref().and_then(|d| d.last) {
+                    ui.run(Command::Card(C::Target(CardTarget::Last(last))));
+                }
+            });
+        }
+        "part" => C::Part(part.ok_or("missing \"part\"")?, true),
+        "append" => C::Append(true),
+        "next" => C::Next(true),
+        "apply" => C::Apply,
+        "undo" => C::Undo,
+        "close" => C::Close,
+        other => return Err(format!("unknown card action {other:?}")),
+    };
+    call(move |ui| ui.run(Command::Card(command)))
 }
 
 /// The openings and endings (PLY-025): `now`, `back`, `off` or `on`.

@@ -84,6 +84,8 @@ impl std::fmt::Debug for Parts {
     }
 }
 
+use nikomiru_ui::card_update::{CardDone, CardJob};
+
 type Checked = Box<dyn FnOnce(Option<Vec<bool>>) + Send>;
 type MineDone = Box<dyn FnOnce(Result<Mined, MineFailure>) + Send>;
 type Browsed = Box<dyn FnOnce(Result<(), String>) + Send>;
@@ -114,6 +116,7 @@ enum Job {
     Mine(Box<MineRequest>, Option<PendingFrame>, MineDone),
     Browse(BrowseTarget, Browsed),
     Undo(u64, Browsed),
+    Card(CardJob, CardDone),
     Refresh(Box<AnkiConfig>, Listed),
     CreateLapis(Box<AnkiConfig>, LapisDone),
     Configure(Box<AnkiConfig>),
@@ -177,6 +180,7 @@ impl Anki {
                         Job::Mine(request, frame, done) => done(worker.mine(&request, frame)),
                         Job::Browse(target, done) => done(worker.browse(&target)),
                         Job::Undo(id, done) => done(worker.undo(id)),
+                        Job::Card(job, done) => done(worker.card(job)),
                         Job::Refresh(config, done) => done(worker.refresh(&config)),
                         Job::CreateLapis(config, done) => done(worker.create_lapis(&config)),
                         Job::ConfigureFfmpeg(path) => {
@@ -230,6 +234,7 @@ impl Anki {
             })),
             Job::Browse(_, done) | Job::Undo(_, done) => done(Err(self.unavailable.clone())),
             Job::Refresh(_, done) => done(Err(self.unavailable.clone())),
+            Job::Card(_, done) => done(Err(self.unavailable.clone())),
             Job::CreateLapis(_, done) => done(Err(self.unavailable.clone())),
             Job::Configure(_) | Job::ConfigureFfmpeg(_) => {}
             Job::Later(done) | Job::ForgetLater(_, done) => done(Vec::new()),
@@ -299,6 +304,12 @@ impl AnkiService for Anki {
 
     fn undo(&self, note_id: u64, done: Browsed) {
         if let Some(job) = self.send(Job::Undo(note_id, done)) {
+            self.refuse(job);
+        }
+    }
+
+    fn card(&self, job: CardJob, done: CardDone) {
+        if let Some(job) = self.send(Job::Card(job, done)) {
             self.refuse(job);
         }
     }
@@ -1594,3 +1605,5 @@ fn sentence_audio(
 
 #[path = "batch_worker.rs"]
 mod batch;
+#[path = "card_update.rs"]
+mod card_update;

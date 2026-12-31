@@ -92,6 +92,9 @@ fn the_opening_is_skipped_only_when_known_and_wanted() {
     );
     let s = h.state_until("the button", |s| s["skip"]["offered"] == 5_000);
     assert!(time_pos(&s) < 60.0, "not by itself: {s}");
+    if let Ok(dir) = std::env::var("NIKOMIRU_SHOTS") {
+        desk.capture(&std::path::Path::new(&dir).join("skip.png"));
+    }
     h.cmd(json!({ "cmd": "skip", "action": "now" }));
     h.state_until("its end", |s| time_pos(s) >= 94.9);
 

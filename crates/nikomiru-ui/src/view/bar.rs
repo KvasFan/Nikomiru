@@ -239,6 +239,14 @@ fn subtitle_menu(ui: &mut egui::Ui, s: &Session, view: &mut View, out: &mut Vec<
         out.push(Command::LineTools(!s.line_tools.open));
         ui.close();
     }
+    // ANK-056
+    if ui
+        .add_enabled(!current.is_empty(), egui::Button::new(tr("card-update")))
+        .clicked()
+    {
+        out.push(Command::Card(crate::card_update::CardCommand::Open));
+        ui.close();
+    }
     // SUB-018
     if ui
         .add_enabled(!current.is_empty(), egui::Button::new(tr("subtitle-align")))

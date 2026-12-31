@@ -613,6 +613,11 @@ pub struct Session {
     pub skip: crate::skip::Skip,
     /// The video AniSkip was last asked for.
     skip_asked: Option<u64>,
+    /// The dialog that makes some fields of a card again (ANK-056).
+    pub card_dialog: Option<crate::card_update::CardDialog>,
+    /// Its last change, to undo it.
+    card_change: Option<crate::card_update::CardChange>,
+    card_serial: u64,
     line_jobs: Vec<line_session::LineJob>,
     /// The speech being read into subtitles, and its percentage (SUB-062).
     speech: Option<Option<u8>>,
@@ -1010,6 +1015,9 @@ impl Session {
             sections_busy: false,
             skip: crate::skip::Skip::default(),
             skip_asked: None,
+            card_dialog: None,
+            card_change: None,
+            card_serial: 0,
             line_jobs: Vec::new(),
             speech: None,
             shader_job: None,
@@ -4964,6 +4972,7 @@ impl Session {
             (MenuItem::Undo, CardState::Last(id)) => {
                 self.anki_jobs.push(AnkiJob::Undo(id));
             }
+            (MenuItem::Update, _) => self.card_command(crate::card_update::CardCommand::Open),
             (MenuItem::Overwrite | MenuItem::Undo, _) => {}
         }
     }
@@ -6447,6 +6456,10 @@ impl Session {
                 self.toggle_moving_subtitles();
                 return UiEffect::None;
             }
+            Action::Back if self.card_dialog.is_some() => {
+                self.card_command(crate::card_update::CardCommand::Close);
+                Ok(())
+            }
             Action::Back if self.advanced.is_some() => {
                 self.close_advanced();
                 return UiEffect::None;
@@ -6528,6 +6541,10 @@ impl Session {
     }
 
     fn reset_subtitles(&mut self) {
+        // its line is of the video that was
+        if let Some(d) = self.card_dialog.take() {
+            self.card_change = d.change;
+        }
         self.release_translation_peek();
         self.cancel_guided();
         self.bank_source_changed(false);
@@ -10602,6 +10619,9 @@ mod reader_session;
 
 #[path = "session_line.rs"]
 mod line_session;
+
+#[path = "session_card.rs"]
+mod card_session;
 
 #[path = "session_skip.rs"]
 mod skip_session;

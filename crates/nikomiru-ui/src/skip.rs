@@ -110,6 +110,8 @@ pub struct Skip {
     pub record: SkipRecord,
     /// The parts; the user may have turned them off for this video.
     pub marks: Vec<Mark>,
+    /// The position before this one.
+    last: Option<i64>,
     /// Skipped by itself already, by start: once each.
     done: Vec<i64>,
     /// The part just skipped by itself, and until when the way back is
@@ -147,11 +149,21 @@ impl Skip {
             .filter(|m| controls || pos_ms < m.start_ms + BUTTON_MS)
     }
 
-    /// The part to skip by itself now, once: playback has just entered it.
-    pub fn enter(&mut self, pos_ms: i64, now: Duration) -> Option<Mark> {
-        let mark = self
-            .at(pos_ms)
-            .filter(|m| pos_ms < m.start_ms + ENTRY_MS && !self.done.contains(&m.start_ms))?;
+    /// The video is at `pos_ms`: the part playback has just entered, if any.
+    /// Not one the user went to, forwards or back.
+    pub fn moved(&mut self, pos_ms: i64) -> Option<Mark> {
+        let last = self.last.replace(pos_ms);
+        self.at(pos_ms).filter(|m| {
+            pos_ms < m.start_ms + ENTRY_MS
+                && last.is_none_or(|l| l <= m.start_ms && pos_ms - l < ENTRY_MS)
+        })
+    }
+
+    /// Whether to skip `mark` by itself, entered now: once.
+    pub fn take(&mut self, mark: Mark, now: Duration) -> Option<Mark> {
+        if self.done.contains(&mark.start_ms) {
+            return None;
+        }
         self.done.push(mark.start_ms);
         self.back = Some((mark, now + BACK_FOR));
         Some(mark)
@@ -252,19 +264,23 @@ mod tests {
     fn skipped_by_itself_once_and_not_where_the_user_went() {
         let t = Duration::from_secs;
         let mut s = Skip::default();
-        assert!(s.enter(0, t(0)).is_none(), "nothing known");
+        assert!(s.moved(0).is_none(), "nothing known");
         s.record.parts = vec![part(false, 60_000, 1_420_000)];
         s.refresh(&[], 1_420_000);
-        assert!(s.enter(59_900, t(0)).is_none());
-        assert!(s.enter(80_000, t(0)).is_none(), "in the middle");
+        assert!(s.moved(80_000).is_none(), "in the middle");
+        assert!(s.moved(60_500).is_none(), "gone back to its start");
+        assert!(s.moved(59_900).is_none());
         assert!(s.offered(65_000, false).is_some());
         assert!(s.offered(80_000, false).is_none());
         assert!(s.offered(80_000, true).is_some());
-        let mark = s.enter(60_100, t(1)).unwrap();
+        let mark = s.moved(60_100).unwrap();
+        assert_eq!(s.take(mark, t(1)), Some(mark));
         assert_eq!(mark.end_ms, 150_000);
         assert_eq!(s.back(t(5)), Some(mark));
         assert_eq!(s.back(t(9)), None);
-        assert!(s.enter(60_100, t(20)).is_none(), "gone back to: it plays");
+        assert!(s.moved(59_990).is_none());
+        let again = s.moved(60_010).unwrap();
+        assert!(s.take(again, t(20)).is_none(), "once: it plays");
         assert!(s.at(60_100).is_some(), "the button stays");
         // off for this video
         s.record.off = true;

@@ -194,6 +194,9 @@ impl Session {
 
     /// By itself, when the user chose so: as playback enters a part, once.
     pub(super) fn skip_by_itself(&mut self) {
+        let Some(mark) = self.skip.moved(self.position_ms()) else {
+            return;
+        };
         if self.services.config.player.skip_marks != "auto"
             || !self.view.loaded
             || self.view.paused
@@ -204,7 +207,7 @@ impl Session {
             return;
         }
         let now = self.services.clock.monotonic();
-        if let Some(mark) = self.skip.enter(self.position_ms(), now) {
+        if let Some(mark) = self.skip.take(mark, now) {
             self.skip_to_end(mark);
         }
     }

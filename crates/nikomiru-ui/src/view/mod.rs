@@ -16,6 +16,7 @@ mod backup_page;
 mod bar;
 mod batch_mining;
 mod books_page;
+mod card_dialog;
 mod chrome;
 mod cloze;
 mod condense;
@@ -763,6 +764,7 @@ impl View {
             || self.web_url_open
             || s.setup_page.open
             || s.advanced_card().is_some()
+            || s.card_dialog.is_some()
     }
 
     /// Draws the window.
@@ -940,7 +942,8 @@ impl View {
             || self.audio_page_open
             || self.prefs_open.is_some()
             || (self.library_page_open && !study_popup)
-            || s.advanced_card().is_some();
+            || s.advanced_card().is_some()
+            || s.card_dialog.is_some();
         let drawn = if covered || study_popup {
             self.popups.rects.clear();
             Vec::new()
@@ -1020,6 +1023,9 @@ impl View {
         }
         if let Some(card) = s.advanced_card() {
             mining_dialog::show(&ctx, s, card, &mut out);
+        }
+        if let Some(dialog) = &s.card_dialog {
+            card_dialog::show(&ctx, s, dialog, &mut out);
         }
         if let Some(missing) = &s.missing_link {
             link::show(&ctx, s, missing, &mut out);
